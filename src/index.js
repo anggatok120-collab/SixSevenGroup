@@ -153,9 +153,10 @@ function nomorPengirim(key) {
 let authKeys = null;
 async function resetSesi(users) {
   if (!authKeys) throw new Error('bot belum siap');
-  const daftar = [...new Set(users.map((u) => String(u).split('@')[0].split(':')[0].replace(/\D/g, '')).filter((u) => u.length >= 6))];
+  const awal = users.map((u) => String(u).split('@')[0].split(':')[0].replace(/\D/g, '')).filter((u) => u.length >= 6);
+  const daftar = [...new Set([...awal, ...awal.flatMap((u) => db.lidDariPn(u))])]; // nomor HP + ID samaran (@lid) miliknya
   let files = []; try { files = fs.readdirSync(AUTH_DIR); } catch { /* abaikan */ }
-  const ids = files.filter((f) => f.endsWith('.json') && daftar.some((u) => f.startsWith(`session-${u}.`))).map((f) => f.slice('session-'.length, -'.json'.length));
+  const ids = files.filter((f) => f.endsWith('.json') && daftar.some((u) => f.startsWith(`session-${u}.`) || f.startsWith(`session-${u}_`))).map((f) => f.slice('session-'.length, -'.json'.length));
   if (ids.length) await authKeys.set({ session: Object.fromEntries(ids.map((id) => [id, null])) });
   log.info({ users: daftar, sesi: ids.length }, 'sesi enkripsi direset');
   return ids.length;
@@ -246,11 +247,15 @@ function cadangkanSesi() {
   return tujuan;
 }
 
+const VERSI_MIN = [2, 3000, 1056670190]; // versi WA Web yang terbukti diterima (1 Des 2026)
+
 async function start() {
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
   // Versi WhatsApp Web langsung dari web.whatsapp.com: versi bawaan Baileys bisa basi dan ditolak WhatsApp (kode 405).
+  // Kalau gagal diambil, jangan turun di bawah versi yang terakhir diketahui diterima WhatsApp.
   const web = await fetchLatestWaWebVersion().catch(() => null);
-  const { version } = web?.isLatest ? web : await fetchLatestBaileysVersion();
+  const cadangan = web?.isLatest ? web.version : (await fetchLatestBaileysVersion().catch(() => ({}))).version || [2, 3000, 0];
+  const version = cadangan[2] >= VERSI_MIN[2] ? cadangan : VERSI_MIN;
   log.info({ version: version.join('.') }, 'versi WhatsApp Web');
   const blog = log.child({ module: 'baileys' }, { level: 'warn' });
   authKeys = makeCacheableSignalKeyStore(state.keys, blog);
@@ -266,7 +271,11 @@ async function start() {
     getMessage: async (key) => ambilPesan(key),
   });
   const kirimAsli = sock.sendMessage.bind(sock);
-  sock.sendMessage = async (...args) => { const sent = await kirimAsli(...args); simpanKeluar(sent); return sent; };
+  sock.sendMessage = async (jid, isi, opsi) => {
+    // Tanpa pratinjau link: lebih cepat dan tidak mengambil halaman luar setiap kirim pesan.
+    if (isi && typeof isi.text === 'string' && isi.linkPreview === undefined) isi = { ...isi, linkPreview: null };
+    const sent = await kirimAsli(jid, isi, opsi); simpanKeluar(sent); return sent;
+  };
 
   // Hasil polling: setiap ada suara masuk, hitung ulang dan simpan.
   sock.ev.on('messages.update', (updates) => {

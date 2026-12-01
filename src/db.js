@@ -313,6 +313,7 @@ function openDb(file = path.join(__dirname, '..', 'data', 'kuliah.db')) {
 
     simpanLid: (lid, pn) => one('INSERT INTO lid_map (lid, pn, at) VALUES (?, ?, ?) ON CONFLICT(lid) DO UPDATE SET pn = excluded.pn, at = excluded.at WHERE pn != excluded.pn').run(lid, pn, Date.now()),
     pnDariLid: (lid) => one('SELECT pn FROM lid_map WHERE lid = ?').get(lid)?.pn || null,
+    lidDariPn: (pn) => one('SELECT lid FROM lid_map WHERE pn = ?').all(pn).map((r) => r.lid),
 
     // ---- Praktikum ----
     praktikumAll: () => one('SELECT * FROM praktikum ORDER BY nama COLLATE NOCASE').all(),
