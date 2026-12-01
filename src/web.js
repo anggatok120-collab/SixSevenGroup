@@ -17,7 +17,9 @@ const { normalWa, redeemLoginToken } = require('./walogin');
 const { DEFAULT_DIR, NAME_RE, listBackups, backupNow } = require('./backup');
 
 const tidakAda = async () => { throw new Error('Bot tidak tersedia'); };
-const noBot = { status: () => ({ wa: false }), send: tidakAda, sendTo: tidakAda, sendPoll: tidakAda, daftarGrup: tidakAda, pakaiGrup: tidakAda };
+const noBot = { status: () => ({ wa: false }), send: tidakAda, sendTo: tidakAda, sendPoll: tidakAda, daftarGrup: tidakAda, pakaiGrup: tidakAda, aturGrup: tidakAda };
+// Keterangan kalau sebagian grup gagal dikirimi (pesan tetap terkirim ke grup lain).
+const ketGagal = (r) => (r?.gagal?.length ? `, tapi gagal ke: ${r.gagal.join(', ')}` : '');
 
 function createWeb(db, { password, cfg, bot: botIn = noBot, secret, backupDir = DEFAULT_DIR, uploadDir = path.join(__dirname, '..', 'data', 'uploads'), onRestore = null, push = kirimPush }) {
   const bot = { ...noBot, ...botIn };
@@ -576,10 +578,10 @@ function createWeb(db, { password, cfg, bot: botIn = noBot, secret, backupDir = 
     if (webSaja) { pushDiam({ title: '📌 Pengumuman kelas', body: teks.slice(0, 200), url: '/#dashboard' }); return res.json({ id, status: 'web' }); }
     if (terjadwal) return res.json({ id, status: 'terjadwal' });
     try {
-      await bot.send(teksPengumuman({ teks, oleh: req.user.nama }), { gambar: pathUpload(gambar) });
-      db.setPengumumanStatus(id, 'terkirim'); db.addLog('pengumuman', 'terkirim', teks.slice(0, 120));
+      const r = await bot.send(teksPengumuman({ teks, oleh: req.user.nama }), { gambar: pathUpload(gambar) });
+      db.setPengumumanStatus(id, 'terkirim', r?.gagal?.length ? `Gagal ke: ${r.gagal.join(', ')}` : null); db.addLog('pengumuman', 'terkirim', teks.slice(0, 120));
       pushDiam({ title: '📢 Pengumuman kelas', body: teks.slice(0, 200), url: '/#dashboard' });
-      res.json({ id, status: 'terkirim' });
+      res.json({ id, status: 'terkirim', peringatan: r?.gagal?.length ? `Terkirim${ketGagal(r)}` : null });
     } catch (err) {
       db.setPengumumanStatus(id, 'gagal', err.message); db.addLog('pengumuman', 'gagal', err.message);
       res.status(502).json({ error: `Gagal mengirim: ${err.message}`, id });
@@ -616,8 +618,11 @@ function createWeb(db, { password, cfg, bot: botIn = noBot, secret, backupDir = 
     catat(req, 'tambah', 'polling', pertanyaan);
     try {
       const sent = await bot.sendPoll(pertanyaan, opsi, !!req.body?.ganda);
-      db.setPollingTerkirim(id, sent.id, sent.msg); db.addLog('polling', 'terkirim', pertanyaan.slice(0, 120));
-      res.json({ id, status: 'terkirim' });
+      db.setPollingTerkirim(id, sent.id, sent.msg);
+      // Dikirim ke lebih dari satu grup: simpan pesan tiap grup supaya suaranya bisa dijumlahkan.
+      if (sent.pesan?.length > 1) for (const x of sent.pesan) db.addPollPesan(x.id, id, x.jid, x.msg);
+      db.addLog('polling', 'terkirim', pertanyaan.slice(0, 120));
+      res.json({ id, status: 'terkirim', peringatan: sent.gagal?.length ? `Terkirim${ketGagal(sent)}` : null });
     } catch (err) {
       db.setPollingStatus(id, 'gagal'); db.addLog('polling', 'gagal', err.message);
       res.status(502).json({ error: `Gagal mengirim polling: ${err.message}`, id });
@@ -718,9 +723,9 @@ function createWeb(db, { password, cfg, bot: botIn = noBot, secret, backupDir = 
     if (!f) return bad(res, 'Jenis pesan tidak dikenal');
     const text = f(db, Date.now()).text;
     try {
-      await bot.send(text);
+      const r = await bot.send(text);
       db.addLog(req.params.mode, 'terkirim', `Manual oleh ${req.user.nama}`);
-      res.json({ ok: true });
+      res.json({ ok: true, peringatan: r?.gagal?.length ? `Terkirim${ketGagal(r)}` : null });
     } catch (err) {
       db.addLog(req.params.mode, 'gagal', err.message);
       res.status(502).json({ error: `Gagal mengirim: ${err.message}` });
@@ -731,7 +736,7 @@ function createWeb(db, { password, cfg, bot: botIn = noBot, secret, backupDir = 
   app.get('/api/status', admin, (req, res) => {
     const st = bot.status();
     res.json({
-      wa: !!st.wa, nomor: st.nomor || null, grupJid: st.grupJid || null, grupNama: st.grupNama || null,
+      wa: !!st.wa, nomor: st.nomor || null, grupJid: st.grupJid || null, grupJids: st.grupJids || (st.grupJid ? [st.grupJid] : []), grupNama: st.grupNama || null,
       sejak: st.sejak || null, gagal24: db.logGagal24(), log: db.logTerbaru(30),
       jumlah: { kelas: db.kelasAll().length, tugasAktif: db.tugasAktif().length, ujian: db.ujianMendatang(Date.now()).length, akun: db.akunCount() },
       antrean: antrean(db, getSettings(db, cfg), Date.now(), 24),
@@ -746,7 +751,7 @@ function createWeb(db, { password, cfg, bot: botIn = noBot, secret, backupDir = 
   });
   // Pindah grup tujuan dari web: pilih dari grup yang diikuti bot.
   app.get('/api/status/grup', admin, async (req, res) => {
-    try { res.json({ grup: await bot.daftarGrup(), aktif: bot.status().grupJid || null }); }
+    try { const st = bot.status(); res.json({ grup: await bot.daftarGrup(), aktif: st.grupJid || null, terpilih: st.grupJids || (st.grupJid ? [st.grupJid] : []) }); }
     catch (err) { res.status(502).json({ error: `Gagal mengambil daftar grup: ${err.message}` }); }
   });
   // Tujuan pesan bot: grup kelas, atau semua dialihkan ke satu nomor pribadi.
@@ -765,18 +770,22 @@ function createWeb(db, { password, cfg, bot: botIn = noBot, secret, backupDir = 
     catat(req, 'ubah', 'tujuan pesan', mode === 'pribadi' ? `Semua pesan bot dialihkan ke +${nomor}` : 'Pesan bot kembali ke grup kelas');
     res.json({ tujuan: { mode, nomor } });
   });
+  // Grup tujuan: satu ({ jid }) atau beberapa sekaligus ({ jids: [...] }).
   app.post('/api/status/grup', admin, async (req, res) => {
-    const jid = String(req.body?.jid || '');
-    if (!/^[\d-]+@g\.us$/.test(jid)) return bad(res, 'Grup tidak valid');
-    try { await bot.pakaiGrup(jid); } catch (err) { return res.status(502).json({ error: err.message }); }
-    catat(req, 'ubah', 'grup tujuan', jid);
-    res.json({ ok: true });
+    const jids = (Array.isArray(req.body?.jids) ? req.body.jids : [req.body?.jid]).map((j) => String(j || ''));
+    if (!jids.length || jids.some((j) => !/^[\d-]+@g\.us$/.test(j))) return bad(res, 'Pilih minimal satu grup yang valid');
+    if (jids.length > 20) return bad(res, 'Maksimal 20 grup');
+    let hasil;
+    try { hasil = await bot.aturGrup(jids); } catch (err) { return res.status(502).json({ error: err.message }); }
+    db.setSetting('tujuan', { ...(db.getSetting('tujuan') || {}), mode: 'grup' });
+    catat(req, 'ubah', 'grup tujuan', `${hasil.length} grup`);
+    res.json({ ok: true, grupJids: hasil });
   });
   app.post('/api/status/tes', admin, async (req, res) => {
     try {
-      await bot.send(`🧪 *Pesan percobaan*\n\nBot pengingat kuliah aktif dan bisa mengirim pesan ke chat ini ✅\n\n— _dikirim dari web oleh ${req.user.nama}_`);
+      const r = await bot.send(`🧪 *Pesan percobaan*\n\nBot pengingat kuliah aktif dan bisa mengirim pesan ke chat ini ✅\n\n— _dikirim dari web oleh ${req.user.nama}_`);
       db.addLog('tes', 'terkirim', `Tes oleh ${req.user.nama}`);
-      res.json({ ok: true });
+      res.json({ ok: true, terkirim: r?.terkirim || 1, peringatan: r?.gagal?.length ? `Terkirim${ketGagal(r)}` : null });
     } catch (err) {
       db.addLog('tes', 'gagal', err.message);
       res.status(502).json({ error: `Gagal mengirim: ${err.message}` });

@@ -616,7 +616,7 @@ viewPengumuman = function viewPengumumanBaru() {
     const btn = $('#pgSubmit'); btn.disabled = true;
     try {
       const r = await api('/api/pengumuman', { method: 'POST', body: { teks: ta.value, kirim_at: cb.checked ? f.kirim_at.value : '', pin_hari: Number(f.pin_hari.value), web_saja: web.checked, gambar: S.pDraft?.gambar || null } });
-      S.pDraft = {}; toast(r.status === 'terjadwal' ? 'Pengumuman dijadwalkan.' : r.status === 'web' ? 'Pengumuman disematkan di dashboard.' : 'Pengumuman terkirim ke grup.');
+      S.pDraft = {}; toast(r.peringatan || (r.status === 'terjadwal' ? 'Pengumuman dijadwalkan.' : r.status === 'web' ? 'Pengumuman disematkan di dashboard.' : 'Pengumuman terkirim ke grup.'), r.peringatan ? 'error' : 'success');
       refresh();
     } catch (err) { $('#pgErr').textContent = err.message; }
     btn.disabled = false; loadPengumuman();
@@ -655,7 +655,7 @@ function viewPolling(head, tabs) {
     const o = S.pollDraft.opsi.map((x) => x.trim()).filter(Boolean);
     if (o.length < 2) { $('#plErr').textContent = 'Isi minimal 2 pilihan.'; return; }
     $('#plSubmit').disabled = true;
-    try { await api('/api/polling', { method: 'POST', body: { pertanyaan: S.pollDraft.pertanyaan, opsi: o, ganda: S.pollDraft.ganda } }); S.pollDraft = null; toast('Polling terkirim ke grup.'); }
+    try { const r = await api('/api/polling', { method: 'POST', body: { pertanyaan: S.pollDraft.pertanyaan, opsi: o, ganda: S.pollDraft.ganda } }); S.pollDraft = null; toast(r.peringatan || 'Polling terkirim ke grup.', r.peringatan ? 'error' : 'success'); }
     catch (err) { toast(err.message, 'error'); }
     loadPolling();
   };
@@ -849,12 +849,25 @@ async function bukaTujuan() {
   });
 }
 async function bukaGantiGrup() {
-  bukaModal({ eyebrow: 'Status bot', title: 'Pilih grup tujuan', body: '<p class="muted">Memuat daftar grup yang diikuti bot…</p>', foot: '<button type="button" class="btn btn-secondary" data-close>Tutup</button>' });
+  bukaModal({
+    eyebrow: 'Status bot', title: 'Grup tujuan pesan bot', body: '<p class="muted">Memuat daftar grup yang diikuti bot…</p>',
+    foot: '<button type="button" class="btn btn-secondary" data-close>Batal</button><button class="btn btn-primary" id="mSubmit" disabled><i class="ph ph-floppy-disk"></i>Simpan</button>',
+    onSubmit: async (fd) => {
+      const jids = fd.getAll('grup');
+      if (!jids.length) throw new Error('Pilih minimal satu grup.');
+      const r = await api('/api/status/grup', { method: 'POST', body: { jids } });
+      $('#modal').close(); toast(r.grupJids.length > 1 ? `Pesan bot sekarang dikirim ke ${r.grupJids.length} grup sekaligus.` : 'Grup tujuan disimpan.');
+      S.status = null; viewStatus(); return loadStatus();
+    },
+  });
   try {
     const r = await api('/api/status/grup');
-    $('#mBody').innerHTML = `${r.grup.length ? `<div class="rows">${r.grup.map((g) => `<button type="button" class="row clickable grup-pilih" data-pakai-grup="${esc(g.jid)}" aria-pressed="${g.jid === r.aktif}"><i class="ph${g.jid === r.aktif ? '-fill ph-check-circle' : ' ph-users-three'}"></i><div class="grow"><div class="title">${esc(g.nama)}</div><div class="sub">${g.anggota} anggota${g.jid === r.aktif ? ' · grup tujuan sekarang' : ''}</div></div></button>`).join('')}</div>`
+    const pilih = new Set(r.terpilih || (r.aktif ? [r.aktif] : []));
+    $('#mBody').innerHTML = `${r.grup.length ? `<p class="muted" style="margin:0">Centang semua grup yang harus menerima pengingat, pengumuman, dan polling. Pesan dikirim ke semua grup yang dicentang sekaligus.</p>
+      <div class="rows grup-centang">${r.grup.map((g) => `<label class="row clickable"><input type="checkbox" name="grup" value="${esc(g.jid)}" ${pilih.has(g.jid) ? 'checked' : ''}><div class="grow"><div class="title">${esc(g.nama)}</div><div class="sub">${g.anggota} anggota${pilih.has(g.jid) ? ' · tujuan sekarang' : ''}</div></div></label>`).join('')}</div>`
       : '<p class="muted">Bot belum masuk grup mana pun. Tambahkan nomor bot ke grup kelas dulu.</p>'}
-      <small class="muted">Grup tidak ada di daftar? Pastikan nomor bot sudah dimasukkan ke grup itu. Bisa juga dengan mengetik <b>/pakaigrup</b> di grup tersebut (khusus admin).</small><p class="form-error" id="mErr"></p>`;
+      <small class="muted">Grup tidak ada di daftar? Pastikan nomor bot sudah dimasukkan ke grup itu. Bisa juga lewat WA (khusus admin): <b>/tambahgrup</b> atau <b>/hapusgrup</b> di grup tersebut.</small><p class="form-error" id="mErr"></p>`;
+    if (r.grup.length) $('#mSubmit').disabled = false;
   } catch (err) { $('#mBody').innerHTML = `<p class="form-error">${esc(err.message)}</p>`; }
 }
 const fxBackupCardAsli = backupCard;
@@ -865,13 +878,12 @@ backupCard = function () {
 
 // ================= Klik untuk fitur tambahan =================
 document.addEventListener('click', async (e) => {
-  const el = e.target.closest('[data-ubah-tujuan],[data-ganti-grup],[data-pakai-grup],[data-semester],[data-png],[data-absen],[data-absen-semua],[data-materi-del],[data-kelompok-edit],[data-bagi-acak],[data-add-tugas-on],[data-add-ujian-on],[data-add-kelas-mk],[data-add-tugas-mk],[data-add-ujian-mk],[data-pin],[data-pg-tab],[data-template],[data-gambar-hapus],[data-opsi-add],[data-opsi-del],[data-poll-del],[data-poll-muat],[data-pulih],[data-akun-massal],[data-setujui],[data-undangan],[data-tema],[data-push-tes],[data-foto-del],[data-jeda-off],[data-cal-mode],[data-cal-jenis],[data-libur-add],[data-libur-del],[data-backup-pulih],[data-filter-set],[data-laporan-kirim],[data-perbaiki-sesi],[data-tautkan]');
+  const el = e.target.closest('[data-ubah-tujuan],[data-ganti-grup],[data-semester],[data-png],[data-absen],[data-absen-semua],[data-materi-del],[data-kelompok-edit],[data-bagi-acak],[data-add-tugas-on],[data-add-ujian-on],[data-add-kelas-mk],[data-add-tugas-mk],[data-add-ujian-mk],[data-pin],[data-pg-tab],[data-template],[data-gambar-hapus],[data-opsi-add],[data-opsi-del],[data-poll-del],[data-poll-muat],[data-pulih],[data-akun-massal],[data-setujui],[data-undangan],[data-tema],[data-push-tes],[data-foto-del],[data-jeda-off],[data-cal-mode],[data-cal-jenis],[data-libur-add],[data-libur-del],[data-backup-pulih],[data-filter-set],[data-laporan-kirim],[data-perbaiki-sesi],[data-tautkan]');
   if (!el) return;
   const d = el.dataset;
   try {
     if ('ubahTujuan' in d) return bukaTujuan();
     if ('gantiGrup' in d) return bukaGantiGrup();
-    if ('pakaiGrup' in d) { await api('/api/status/grup', { method: 'POST', body: { jid: d.pakaiGrup } }); $('#modal').close(); toast('Grup tujuan diganti.'); S.status = null; viewStatus(); return loadStatus(); }
     if ('semester' in d) return bukaSemester();
     if ('png' in d) return simpanJadwalPng();
     if ('absen' in d) {

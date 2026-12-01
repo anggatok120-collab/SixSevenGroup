@@ -99,6 +99,9 @@ sudo certbot --nginx -d kuliah.domainmu.com
 | Cari | `/cari laporan` |
 | Info mata kuliah / materi | `/matkul kalkulus`, `/materi kalkulus` |
 | Tandai sudah kumpul (pribadi) | `/kumpul 3`, atau balas pesan pengingat tugas dengan `udah` |
+| Tugas praktikum | `/praktikum`, `/kumpul P3` |
+| Grup tujuan (admin, ketik di grupnya) | `/pakaigrup` (hanya grup ini), `/tambahgrup` (tambah grup ini; pesan bot dikirim ke semua grup tujuan sekaligus), `/hapusgrup` |
+| Pesan bot tertahan "Menunggu pesan ini" | `/perbaikisesi` (kirim ke bot dari HP yang bermasalah) |
 
 Tanggal boleh `28-11`, `28/11`, `28-11-2026`, atau `2026-11-28`. Tanpa jam berarti 23:59.
 

@@ -1269,3 +1269,6 @@ input[type="date"], input[type="time"], input[type="datetime-local"] { font-fami
 .qr-tautan svg { width: 100%; height: auto; display: block; }
 .cara-tautan { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; }
 .cara-tautan .inline-field { align-items: flex-start; line-height: 1.45; }
+
+.grup-centang .row { cursor: pointer; }
+.grup-centang input[type=checkbox] { width: 20px; height: 20px; flex: none; }

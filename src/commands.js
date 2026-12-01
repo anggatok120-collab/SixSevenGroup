@@ -44,7 +44,9 @@ Atau balas pesan pengingat tugas dengan *udah*
 /web – alamat web pengelola
 login – kirim di chat pribadi ke bot untuk dapat link masuk web
 /groupid – tampilkan ID chat ini
-/pakaigrup – (admin) jadikan grup ini tujuan pengingat
+/pakaigrup – (admin) jadikan grup ini satu-satunya tujuan pengingat
+/tambahgrup – (admin) tambahkan grup ini ke tujuan (pesan bot dikirim ke semua grup tujuan)
+/hapusgrup – (admin) keluarkan grup ini dari tujuan
 /kirimkesini – (admin, di chat pribadi) semua pesan bot dikirim ke kamu saja
 /kegrup – (admin) kembalikan pesan bot ke grup
 
@@ -64,6 +66,8 @@ function parseKelas(line) {
   if (!matkul) return { error: 'Nama mata kuliah wajib diisi.' };
   return { kelas: { hari, mulai, selesai, matkul, ruang: ruang || null, dosen: dosen || null } };
 }
+
+const { grupTujuan, simpanGrup } = require('./grup');
 
 function handle(db, text, { isAdmin = false, chatJid = '', now = Date.now(), webUrl = process.env.WEB_URL || '', akun = null, oleh = 'WhatsApp' } = {}) {
   const catat = (aksi, jenis, ringkas) => db.addRiwayat?.(`${oleh} (WA)`, aksi, jenis, ringkas);
@@ -99,10 +103,27 @@ function handle(db, text, { isAdmin = false, chatJid = '', now = Date.now(), web
     case 'pakaigrup': {
       const e = needAdmin(); if (e) return e;
       if (!chatJid.endsWith('@g.us')) return 'Ketik /pakaigrup di dalam grup yang mau dijadikan grup kelas.';
-      db.setSetting('grupJid', chatJid);
+      simpanGrup(db, [chatJid]);
       db.setSetting('tujuan', { ...(db.getSetting('tujuan') || {}), mode: 'grup' });
       catat('ubah', 'grup tujuan', chatJid);
-      return '✅ Grup ini sekarang jadi *grup kelas*. Semua pengingat dan pengumuman akan dikirim ke sini.';
+      return '✅ Grup ini sekarang jadi *satu-satunya grup tujuan*. Semua pengingat dan pengumuman akan dikirim ke sini.\n\nMau kirim ke beberapa grup sekaligus? Ketik */tambahgrup* di grup lain.';
+    }
+    case 'tambahgrup': case 'hapusgrup': {
+      const e = needAdmin(); if (e) return e;
+      if (!chatJid.endsWith('@g.us')) return `Ketik /${cmd} di dalam grup yang dimaksud.`;
+      const lama = grupTujuan(db);
+      if (cmd === 'tambahgrup') {
+        if (lama.includes(chatJid)) return `Grup ini sudah termasuk tujuan (${lama.length} grup).`;
+        const baru = simpanGrup(db, [...lama, chatJid]);
+        db.setSetting('tujuan', { ...(db.getSetting('tujuan') || {}), mode: 'grup' });
+        catat('ubah', 'grup tujuan', `Tambah ${chatJid}`);
+        return `✅ Grup ini ditambahkan. Pesan bot sekarang dikirim ke *${baru.length} grup* sekaligus.`;
+      }
+      if (!lama.includes(chatJid)) return 'Grup ini memang bukan tujuan pesan bot.';
+      if (lama.length === 1) return 'Ini satu-satunya grup tujuan, jadi tidak bisa dikeluarkan. Tambahkan grup lain dulu dengan */tambahgrup*.';
+      const baru = simpanGrup(db, lama.filter((j) => j !== chatJid));
+      catat('ubah', 'grup tujuan', `Hapus ${chatJid}`);
+      return `✅ Grup ini dikeluarkan dari tujuan. Pesan bot sekarang dikirim ke *${baru.length} grup*.`;
     }
     case 'hari':
       return jadwalHari(kelasPada(db, now), t.dow, `📚 *Jadwal hari ini* (${HARI_LABEL[t.dow]})`);

@@ -19,6 +19,7 @@ const { isLoginRequest, senderNumbers, createLoginToken, loginReply } = require(
 const { ymd } = require('./jadwal');
 const { buatLaporan } = require('./laporan');
 const { qrSvg } = require('./qrsvg');
+const { grupTujuan, simpanGrup, kirimKeSemua, gabungHasilPolling } = require('./grup');
 const { parseLocal } = require('./time');
 
 // Catatan peringatan/error terakhir, ditampilkan di menu Status Bot (supaya tidak perlu SSH untuk cek masalah).
@@ -56,7 +57,7 @@ let waSejak = null;
 // Tautkan ulang lewat web: nomor bot untuk kode tautan, kode terakhir, dan status logout.
 let tautanNomor = null; let kodeTautan = null; let waLogout = false;
 let tautanMode = null; let qrTautan = null; // tautkan lewat web: 'kode' (8 huruf) atau 'qr'
-let grupNama = null;
+let grupNama = {}; // jid -> nama grup
 
 const textOf = (m) => m.message?.conversation
   || m.message?.extendedTextMessage?.text
@@ -83,20 +84,31 @@ const jeda = (ms) => new Promise((r) => setTimeout(r, ms));
 let ticking = false;
 let gagalBeruntun = 0;
 let pesanTerakhir = null;
-// Grup tujuan: bisa diganti dari WA (/pakaigrup) atau web, tanpa edit .env. GROUP_JID jadi cadangan.
-const grupJid = () => db.getSetting('grupJid') || cfg.groupJid;
+// Grup tujuan (bisa beberapa): diatur dari WA (/pakaigrup, /tambahgrup, /hapusgrup) atau web. GROUP_JID jadi cadangan.
+const grupJids = () => grupTujuan(db, cfg.groupJid);
+const grupJid = () => grupJids()[0] || null;
+const JEDA_GRUP = 800; // ms antar grup
 // Tujuan pesan bot: 'grup' (normal) atau 'pribadi' (semua pesan otomatis dialihkan ke satu nomor).
 const tujuanSetel = () => db.getSetting('tujuan') || { mode: 'grup', nomor: null };
 const nomorPribadi = () => { const t = tujuanSetel(); return t.mode === 'pribadi' && t.nomor ? t.nomor : null; };
-/** JID tujuan untuk pesan yang seharusnya ke grup. */
-function jidGrupAtauPribadi() {
-  const n = nomorPribadi(); if (n) return jidDari(n);
-  if (!grupJid()) throw new Error('grup tujuan belum diatur');
-  return grupJid();
+/** Tujuan pesan yang seharusnya ke grup: semua grup tujuan, atau satu nomor pribadi (mode pribadi). */
+function tujuanGrup() {
+  const n = nomorPribadi(); if (n) return [jidDari(n)];
+  const g = grupJids();
+  if (!g.length) throw new Error('grup tujuan belum diatur');
+  return g;
 }
+/** Kirim ke semua tujuan grup. Gagal semua → error; gagal sebagian → dicatat, tidak error. */
+async function kirimGrup(isi, { kunci = null, mode = 'pesan' } = {}) {
+  const h = await kirimKeSemua(tujuanGrup(), (jid) => denganBatas(sock.sendMessage(jid, isi)), { db: kunci ? db : null, kunci, jeda: JEDA_GRUP });
+  for (const g of h.gagal) { db.addLog(mode, 'gagal', `${namaGrup(g.jid)}: ${g.err.message}`); log.error({ err: g.err, jid: g.jid }, 'gagal kirim ke salah satu grup'); }
+  if (!h.terkirim.length) throw h.gagal[0]?.err || new Error('tidak ada tujuan');
+  return h;
+}
+const namaGrup = (jid) => grupNama[jid] || jid;
 function perbaruiNamaGrup() {
-  grupNama = null;
-  if (sock && grupJid()) sock.groupMetadata(grupJid()).then((m) => { grupNama = m.subject; }).catch(() => {});
+  if (!sock) return;
+  for (const jid of grupJids()) if (!grupNama[jid]) sock.groupMetadata(jid).then((m) => { grupNama[jid] = m.subject; }).catch(() => {});
 }
 let putusSejak = Date.now(); // dihitung sejak program menyala sampai sambungan pertama terbuka
 const UPLOAD_DIR = path.join(__dirname, '..', 'data', 'uploads');
@@ -114,8 +126,10 @@ async function kabariAdmin(text, jenis) {
 
 // Simpan pesan polling yang dikirim, supaya suara yang masuk bisa dibaca (dienkripsi WhatsApp).
 function pesanPolling(key) {
-  const p = key?.id && db.pollingByMsgId(key.id);
-  return p?.msg ? proto.Message.decode(Buffer.from(p.msg, 'base64')) : undefined;
+  if (!key?.id) return undefined;
+  const pp = db.pollPesan(key.id); // polling yang dikirim ke beberapa grup: pesan per grup
+  const msg = pp?.msg || db.pollingByMsgId(key.id)?.msg;
+  return msg ? proto.Message.decode(Buffer.from(msg, 'base64')) : undefined;
 }
 // Semua pesan yang dikirim bot disimpan 7 hari. Kalau HP penerima gagal membuka pesan
 // ("Menunggu pesan ini"), WhatsApp meminta bot mengirim ulang; tanpa salinan ini pesannya tertahan selamanya.
@@ -179,12 +193,13 @@ async function tick() {
     for (const r of dueReminders(db, getSettings(db, cfg))) {
       // r.to = chat pribadi anggota. Mode pribadi: semuanya dialihkan ke nomor pribadi admin.
       const alih = nomorPribadi();
-      const tujuan = alih ? jidDari(alih) : r.to || grupJid();
-      if (!tujuan) continue;
+      if (!alih && !r.to && !grupJids().length) continue;
       if (alih && r.to) r.text = `_(salinan pengingat untuk ${db.akunById(r.akunId)?.nama || 'anggota'})_\n${r.text}`;
       try {
         const gambar = r.gambar && path.join(UPLOAD_DIR, path.basename(r.gambar));
-        await denganBatas(sock.sendMessage(tujuan, gambar && fs.existsSync(gambar) ? { image: fs.readFileSync(gambar), caption: r.text } : { text: r.text }));
+        const isi = gambar && fs.existsSync(gambar) ? { image: fs.readFileSync(gambar), caption: r.text } : { text: r.text };
+        if (alih || r.to) await denganBatas(sock.sendMessage(alih ? jidDari(alih) : r.to, isi));
+        else await kirimGrup(isi, { kunci: r.key, mode: r.mode }); // semua grup; gagal semua → dicoba lagi tanpa dobel ke grup yang sudah
         db.tandaiTerkirim(r.key);
         if (r.pengumumanId) db.setPengumumanStatus(r.pengumumanId, 'terkirim');
         // Notifikasi push: pesan grup ke semua perangkat, pesan pribadi hanya ke pemiliknya.
@@ -286,8 +301,13 @@ async function start() {
       try {
         const agg = getAggregateVotesInPollMessage({ message: msg, pollUpdates: update.pollUpdates });
         const lama = p.hasil ? JSON.parse(p.hasil) : {};
-        const hasil = { ...lama, opsi: agg.map((o) => ({ nama: o.name, suara: o.voters.length })), pemilih: [...new Set(agg.flatMap((o) => o.voters))].length, at: Date.now() };
-        db.setPollingHasil(p.id, hasil);
+        const ini = { opsi: agg.map((o) => ({ nama: o.name, suara: o.voters.length })), pemilih: [...new Set(agg.flatMap((o) => o.voters))].length };
+        let total = ini;
+        if (db.pollPesan(key.id)) { // beberapa grup: simpan hasil grup ini, lalu jumlahkan semua grup
+          db.setPollPesanHasil(key.id, ini);
+          total = gabungHasilPolling(db.pollPesanSemua(p.id).map((x) => (x.hasil ? JSON.parse(x.hasil) : null)));
+        }
+        db.setPollingHasil(p.id, { ...lama, ...total, grup: db.pollPesanSemua(p.id).length || 1, at: Date.now() });
       } catch (err) { log.warn({ err }, 'gagal membaca suara polling'); }
     }
   });
@@ -326,7 +346,7 @@ async function start() {
         setTimeout(() => kabariAdmin(`⚠️ *Bot sempat terputus dari WhatsApp selama ${menit} menit.*\nSekarang sudah tersambung lagi. Pengingat yang jatuh tempo saat terputus lebih dari 10 menit tidak dikirim ulang.`, 'putus'), 5000);
       }
       putusSejak = null; waLogout = false; kodeTautan = null; tautanNomor = null; tautanMode = null; qrTautan = null;
-      perbaruiNamaGrup();
+      grupNama = {}; perbaruiNamaGrup();
       log.info('Terhubung ke WhatsApp');
       if (!grupJid()) log.warn('Grup tujuan belum diatur. Admin ketik /pakaigrup di grup kelas, atau pilih di menu Status Bot.');
     }
@@ -435,17 +455,19 @@ const bot = {
     putusSejak: waConnected ? null : putusSejak,
     tautan: tautanMode === 'qr' ? qrTautan : kodeTautan,
     nomor: sock?.user?.id ? digits(sock.user.id) : null,
-    grupJid: grupJid() || null,
+    grupJid: grupJid(),
+    grupJids: grupJids(),
     tujuan: tujuanSetel(),
     pesanTerakhir,
     penjadwal: { terakhir: tickTerakhir, info: tickInfo },
     catatan: catatanBot.slice(0, 15),
-    grupNama,
+    grupNama: grupJids().map(namaGrup).join(', ') || null,
     sejak: waSejak,
   }),
   send: async (text, { gambar } = {}) => {
     if (!sock || !waConnected) throw new Error('bot belum terhubung ke WhatsApp');
-    await sock.sendMessage(jidGrupAtauPribadi(), gambar && fs.existsSync(gambar) ? { image: fs.readFileSync(gambar), caption: text } : { text });
+    const h = await kirimGrup(gambar && fs.existsSync(gambar) ? { image: fs.readFileSync(gambar), caption: text } : { text });
+    return { terkirim: h.terkirim.length, gagal: h.gagal.map((g) => namaGrup(g.jid)) };
   },
   /** Putus sesi sekarang, cadangkan, lalu minta kode tautan 8 huruf untuk nomor bot. */
   tautkanUlang: async (nomor, mode = 'kode') => {
@@ -479,14 +501,17 @@ const bot = {
     const g = await sock.groupFetchAllParticipating();
     return Object.values(g).map((x) => ({ jid: x.id, nama: x.subject, anggota: x.participants?.length || 0 })).sort((a, b) => a.nama.localeCompare(b.nama));
   },
-  pakaiGrup: async (jid) => {
-    db.setSetting('grupJid', jid); perbaruiNamaGrup();
-    log.info({ jid }, 'grup tujuan diganti');
+  pakaiGrup: async (jid) => bot.aturGrup([jid]),
+  aturGrup: async (jids) => {
+    const u = simpanGrup(db, jids); perbaruiNamaGrup();
+    log.info({ jumlah: u.length }, 'grup tujuan diatur');
+    return u;
   },
   sendPoll: async (name, values, ganda) => {
     if (!sock || !waConnected) throw new Error('bot belum terhubung ke WhatsApp');
-    const sent = await sock.sendMessage(jidGrupAtauPribadi(), { poll: { name, values, selectableCount: ganda ? 0 : 1 } });
-    return { id: sent.key.id, msg: Buffer.from(proto.Message.encode(sent.message).finish()).toString('base64') };
+    const h = await kirimGrup({ poll: { name, values, selectableCount: ganda ? 0 : 1 } }, { mode: 'polling' });
+    const pesan = h.terkirim.map(({ jid, sent }) => ({ jid, id: sent.key.id, msg: Buffer.from(proto.Message.encode(sent.message).finish()).toString('base64') }));
+    return { ...pesan[0], pesan, gagal: h.gagal.map((g) => namaGrup(g.jid)) };
   },
 };
 
