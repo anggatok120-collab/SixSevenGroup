@@ -85,3 +85,13 @@ test('polling ke beberapa grup: setiap pesan grup dikenali dan ikut terhapus', (
   db.delPolling(id);
   assert.equal(db.pollPesanSemua(id).length, 0);
 });
+
+test('status sesi WhatsApp: tertaut, belum, dan rusak (identitas tertimpa kode tautan)', () => {
+  const { sudahTertaut, sesiRusak } = require('../src/sesi');
+  const baru = { registered: false };                                                     // folder auth kosong
+  const tertaut = { registered: false, account: { details: 'x' }, me: { id: '6285199282919:12@s.whatsapp.net', lid: '1:12@lid' } };
+  const tertimpa = { registered: false, account: { details: 'x' }, me: { id: '6285199282919@s.whatsapp.net', name: '~' } };
+  assert.deepEqual([sudahTertaut(baru), sesiRusak(baru)], [false, false]);
+  assert.deepEqual([sudahTertaut(tertaut), sesiRusak(tertaut)], [true, false]); // registered tetap false, tapi sudah tertaut
+  assert.deepEqual([sudahTertaut(tertimpa), sesiRusak(tertimpa)], [true, true]);
+});

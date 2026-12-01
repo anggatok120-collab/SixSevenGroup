@@ -19,6 +19,7 @@ const { isLoginRequest, senderNumbers, createLoginToken, loginReply } = require(
 const { ymd } = require('./jadwal');
 const { buatLaporan } = require('./laporan');
 const { qrSvg } = require('./qrsvg');
+const { sudahTertaut, sesiRusak } = require('./sesi');
 const { grupTujuan, simpanGrup, kirimKeSemua, gabungHasilPolling } = require('./grup');
 const { parseLocal } = require('./time');
 
@@ -265,7 +266,12 @@ function cadangkanSesi() {
 const VERSI_MIN = [2, 3000, 1056670190]; // versi WA Web yang terbukti diterima (1 Des 2026)
 
 async function start() {
-  const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+  let { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+  if (sesiRusak(state.creds)) { // identitas sesi tertimpa (bug lama: kode tautan diminta saat sudah tertaut) → mulai bersih
+    log.error('Sesi WhatsApp rusak (identitas tertimpa). Dicadangkan; bot perlu ditautkan ulang.');
+    cadangkanSesi();
+    ({ state, saveCreds } = await useMultiFileAuthState(AUTH_DIR));
+  }
   // Versi WhatsApp Web langsung dari web.whatsapp.com: versi bawaan Baileys bisa basi dan ditolak WhatsApp (kode 405).
   // Kalau gagal diambil, jangan turun di bawah versi yang terakhir diketahui diterima WhatsApp.
   const web = await fetchLatestWaWebVersion().catch(() => null);
@@ -275,7 +281,13 @@ async function start() {
   const blog = log.child({ module: 'baileys' }, { level: 'warn' });
   authKeys = makeCacheableSignalKeyStore(state.keys, blog);
   const pairNum = tautanMode === 'qr' ? '' : tautanNomor || (process.env.PAIRING_NUMBER || '').replace(/\D/g, '');
-  const memasangkan = (!!pairNum || tautanMode === 'qr') && !state.creds.registered;
+  const memasangkan = (!!pairNum || tautanMode === 'qr') && !sudahTertaut(state.creds);
+  if (!sudahTertaut(state.creds) && !memasangkan && !process.stdout.isTTY) {
+    // Belum tertaut dan tidak ada cara menautkan otomatis: jangan sambung-putus tanpa hasil, tunggu admin di web.
+    waLogout = true; sock = null;
+    log.warn('Bot belum tertaut ke WhatsApp. Tautkan lewat web: Status Bot > Tautkan ulang WhatsApp bot.');
+    return;
+  }
   sock = makeWASocket({
     version, logger: blog,
     // Saat menautkan dengan kode: identitas Chrome macOS (Ubuntu sering ditolak), dan tunggu lebih lama
