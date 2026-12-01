@@ -338,6 +338,7 @@ async function start() {
   });
 
   sock.ev.on('chats.phoneNumberShare', ({ lid, jid }) => pelajariLid(lid, jid));
+  sock.ev.on('lid-mapping.update', ({ lid, pn }) => pelajariLid(lid, pn)); // nama event di Baileys 7
   const dariKontak = (cs) => { for (const c of cs || []) { pelajariLid(c.lid, c.id); pelajariLid(c.id, c.jid); } };
   sock.ev.on('contacts.upsert', dariKontak); sock.ev.on('contacts.update', dariKontak);
 
