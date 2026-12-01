@@ -27,4 +27,16 @@ pm2 startOrReload ecosystem.config.js --update-env
 pm2 save
 sleep 5
 pm2 describe wa-pengingat-kuliah | grep -E "status|restarts|uptime" || true
+# Cek sambungan WhatsApp proses baru (hanya baris log dari pid baru). Tidak menggagalkan deploy.
+echo "==> Cek sambungan WhatsApp (maks. 60 detik)"
+PID=$(pm2 pid wa-pengingat-kuliah 2>/dev/null || true)
+hasil="belum tersambung dalam 60 detik (cek menu Status Bot)"
+for _ in $(seq 1 12); do
+  sleep 5
+  baris=$(pm2 logs wa-pengingat-kuliah --nostream --raw --lines 200 2>/dev/null | grep "\"pid\":$PID," || true)
+  if echo "$baris" | grep -q '"Terhubung ke WhatsApp"'; then hasil="TERHUBUNG ke WhatsApp"; break; fi
+  if echo "$baris" | grep -q 'Bot logout dari WhatsApp'; then hasil="LOGOUT: tautkan ulang lewat web (Status Bot > Tautkan ulang WhatsApp bot)"; break; fi
+done
+echo "$baris" | grep -oE '"msg":"[^"]*"|"version":"[^"]*"|"code":[0-9]+' | sort | uniq -c | sed -E 's/[0-9]{6,}([0-9]{3})/•••\1/g' || true
+echo "==> WhatsApp: $hasil"
 echo "==> Selesai: $(cat REVISION 2>/dev/null || echo 'versi terbaru')"
