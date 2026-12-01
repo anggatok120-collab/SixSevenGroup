@@ -8,6 +8,19 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    # Versi besar library inti (berisiko mengubah perilaku) tidak ditawarkan otomatis. Baileys TIDAK diabaikan:
+    # library WhatsApp yang tertinggal justru membuat bot ditolak WhatsApp.
+    ignore:
+      - dependency-name: better-sqlite3
+        update-types: [version-update:semver-major]
+      - dependency-name: express
+        update-types: [version-update:semver-major]
+      - dependency-name: pino
+        update-types: [version-update:semver-major]
+      - dependency-name: web-push
+        update-types: [version-update:semver-major]
+      - dependency-name: dotenv
+        update-types: [version-update:semver-major]
     groups:
       kecil:
         update-types: [minor, patch]
