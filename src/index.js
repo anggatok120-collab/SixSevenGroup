@@ -4,7 +4,7 @@ const fs = require('fs');
 const pino = require('pino');
 const qrcode = require('qrcode-terminal');
 const {
-  default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, proto, getAggregateVotesInPollMessage, makeCacheableSignalKeyStore,
+  default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, proto, getAggregateVotesInPollMessage, makeCacheableSignalKeyStore, Browsers,
 } = require('@whiskeysockets/baileys');
 
 const { openDb } = require('./db');
@@ -242,8 +242,13 @@ async function start() {
   const { version } = await fetchLatestBaileysVersion();
   const blog = log.child({ module: 'baileys' }, { level: 'warn' });
   authKeys = makeCacheableSignalKeyStore(state.keys, blog);
+  const pairNum = tautanNomor || (process.env.PAIRING_NUMBER || '').replace(/\D/g, '');
+  const memasangkan = !!pairNum && !state.creds.registered;
   sock = makeWASocket({
     version, logger: blog,
+    // Saat menautkan dengan kode: identitas Chrome macOS (Ubuntu sering ditolak), dan tunggu lebih lama
+    // supaya sambungan (dan kodenya) tidak berganti setiap ~20 detik.
+    ...(memasangkan ? { browser: Browsers.macOS('Chrome'), qrTimeout: 180000 } : {}),
     auth: { creds: state.creds, keys: authKeys },
     msgRetryCounterCache: retryCache,
     getMessage: async (key) => ambilPesan(key),
@@ -270,13 +275,14 @@ async function start() {
 
   // Alternatif QR: kalau PAIRING_NUMBER diisi, bot minta kode tautan 8 huruf
   // yang dimasukkan di HP bot (WhatsApp > Perangkat tertaut > Tautkan dengan nomor telepon).
-  const pairNum = tautanNomor || (process.env.PAIRING_NUMBER || '').replace(/\D/g, '');
-  if (pairNum && !sock.authState.creds.registered) {
+  if (memasangkan) {
     const s0 = sock;
     setTimeout(async () => {
       if (s0 !== sock) return; // socket sudah diganti
       try {
-        const code = await sock.requestPairingCode(pairNum);
+        // Kode sama dipakai lagi setelah sambung ulang, supaya kode yang sedang diketik tidak jadi basi.
+        const lama = kodeTautan?.nomor === pairNum ? kodeTautan.kode : undefined;
+        const code = await sock.requestPairingCode(pairNum, lama);
         kodeTautan = { kode: code, nomor: pairNum, at: Date.now() };
         log.info('kode tautan WhatsApp dibuat (lihat di web: Status Bot)');
         console.log(`\n=== KODE TAUTAN WHATSAPP: ${code} ===\n`);
