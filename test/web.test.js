@@ -101,6 +101,8 @@ test('masuk lewat WhatsApp: link sekali pakai', async () => {
   dbl.simpanLid('123', '6281234567890');
   assert.deepEqual(senderNumbers({ remoteJid: '123@lid' }, dbl.pnDariLid), ['6281234567890']);
   assert.deepEqual(senderNumbers({ remoteJid: 'g@g.us', participant: '123:5@lid' }, dbl.pnDariLid), ['6281234567890']);
+  assert.deepEqual(dbl.lidDariPn('6281234567890'), ['123']);
+  assert.deepEqual(senderNumbers({ remoteJid: '999@lid', remoteJidAlt: '6281111111111@s.whatsapp.net' }), ['6281111111111']); // format Baileys 7
   assert.ok(isLoginRequest('login') && isLoginRequest(' Masuk ') && isLoginRequest('/login'));
   assert.ok(!isLoginRequest('masuk kelas jam berapa'));
 
