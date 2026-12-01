@@ -1,0 +1,38 @@
+name: Lihat log bot
+
+# Hanya membaca log pm2 di VPS (tidak me-restart, tidak mengubah apa pun).
+# Repo ini publik: nomor HP / ID panjang disamarkan sebelum ditampilkan.
+on:
+  workflow_dispatch:
+    inputs:
+      baris:
+        description: Jumlah baris log terakhir
+        default: '200'
+
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    env:
+      HOST: ${{ secrets.VPS_HOST }}
+      PORT: ${{ secrets.VPS_PORT || '22' }}
+      USER: ${{ secrets.VPS_USER || 'root' }}
+      SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+      SSHPASS: ${{ secrets.VPS_PASSWORD }}
+      BARIS: ${{ inputs.baris }}
+    steps:
+      - name: Siapkan SSH
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          ssh-keyscan -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          if [ -n "$SSH_KEY" ]; then
+            printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+            echo "SSH=ssh -p $PORT -i $HOME/.ssh/deploy_key -o BatchMode=yes" >> "$GITHUB_ENV"
+          else
+            sudo apt-get install -y sshpass >/dev/null
+            echo "SSH=sshpass -e ssh -p $PORT -o PubkeyAuthentication=no" >> "$GITHUB_ENV"
+          fi
+      - name: Log pm2 (disamarkan)
+        run: |
+          n=$(printf '%s' "$BARIS" | tr -cd '0-9'); n=${n:-200}
+          $SSH "$USER@$HOST" "pm2 describe wa-pengingat-kuliah | grep -E 'status|restarts|uptime'; pm2 logs wa-pengingat-kuliah --nostream --raw --lines $n 2>&1" \
+            | sed -E 's/[0-9]{6,}([0-9]{3})/•••\1/g; s/(wa=|token=)[A-Za-z0-9_-]+/\1•••/g'
