@@ -943,7 +943,7 @@ function tautanIsi(s) {
   if (!t) return `<div class="card-head"><h2><i class="ph ph-link-break"></i>Bot ter-logout dari WhatsApp</h2></div><p class="muted" style="margin:0">Bot tidak bisa mengirim atau membalas pesan sampai ditautkan ulang.</p><div><button class="btn btn-primary btn-sm" data-tautkan><i class="ph ph-link"></i>Minta kode tautan</button></div>`;
   return `<div class="card-head"><h2><i class="ph ph-link"></i>Kode tautan WhatsApp</h2><button class="btn btn-secondary btn-sm" data-reload-status><i class="ph ph-arrows-clockwise"></i>Muat ulang</button></div>
     <div class="kode-tautan" aria-label="Kode tautan">${esc(t.kode.replace(/(.{4})(.{4})/, '$1-$2'))}</div>
-    <ol class="tautan-langkah"><li>Buka WhatsApp di HP nomor bot <b>+${esc(t.nomor)}</b>.</li><li><b>Perangkat tertaut</b> → <b>Tautkan perangkat</b> → <b>Tautkan dengan nomor telepon saja</b>.</li><li>Masukkan kode di atas. Kode dibuat ${fxLaluAman(t.at)} dan hanya berlaku beberapa menit; kalau ditolak, minta kode baru.</li></ol>
+    <ol class="tautan-langkah"><li>Buka WhatsApp di HP nomor bot <b>+${esc(t.nomor)}</b>.</li><li><b>Perangkat tertaut</b> → <b>Tautkan perangkat</b> → <b>Tautkan dengan nomor telepon saja</b>.</li><li>Masukkan kode di atas (dibuat ${fxLaluAman(t.at)}). Kode tetap sama sampai berhasil; pastikan yang diketik sama persis dengan yang tampil di sini. Kalau tetap ditolak, tekan <b>Minta kode baru</b>.</li></ol>
     <div><button class="btn btn-secondary btn-sm" data-tautkan><i class="ph ph-arrows-clockwise"></i>Minta kode baru</button></div>`;
 }
 const fxLaluAman = (ms) => (typeof fxLalu === 'function' ? fxLalu(ms) : hm(ms));
