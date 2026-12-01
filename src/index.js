@@ -310,6 +310,8 @@ async function start() {
       pesanTerakhir = Date.now();
       if (!m.message || m.key.fromMe) continue;
       const text = textOf(m);
+      // Diagnosis tanpa isi pesan: jenis chat, ada nomor pengirim atau tidak, cocok dengan akun atau tidak.
+      { const nomor = nomorPengirim(m.key); log.info({ chat: (m.key.remoteJid || '').split('@')[1], dariLid: /@lid$/.test(m.key.participant || m.key.remoteJid || ''), adaPn: !!(m.key.senderPn || m.key.participantPn), nomor: nomor.length, akun: nomor.some((n) => db.akunByWa(n)), perintah: isLoginRequest(text) ? 'login' : (/^\s*[/!.](\w+)/.exec(text || '') || [])[1]?.slice(0, 15) || null }, 'pesan masuk'); }
       const chat = m.key.remoteJid || '';
       const diGrup = chat.endsWith('@g.us');
       // Di grup hanya /login (kata "masuk" biasa tidak dibalas); di chat pribadi "login" atau "masuk" cukup.
