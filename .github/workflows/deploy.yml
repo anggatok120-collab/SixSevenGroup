@@ -15,7 +15,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -35,7 +35,7 @@ jobs:
       SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
       SSHPASS: ${{ secrets.VPS_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Cek secret
         run: |
           if [ -z "$HOST" ]; then echo "::error::Secret VPS_HOST belum diisi (Settings > Secrets and variables > Actions)"; exit 1; fi
