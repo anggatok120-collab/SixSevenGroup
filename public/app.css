@@ -1272,3 +1272,4 @@ input[type="date"], input[type="time"], input[type="datetime-local"] { font-fami
 
 .grup-centang .row { cursor: pointer; }
 .grup-centang input[type=checkbox] { width: 20px; height: 20px; flex: none; }
+@media (max-width: 700px) { .laporan-body .laporan-situs textarea { font-size: 16px; } }
