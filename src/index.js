@@ -65,7 +65,7 @@ async function isAdmin(m) {
   const chat = m.key.remoteJid;
   const sender = m.key.participant || chat;
   const candidates = [sender, m.key.participantPn, m.key.participantAlt, m.key.senderPn].filter(Boolean);
-  if (candidates.some((j) => cfg.admins.includes(digits(j)))) return true;
+  if (candidates.some((j) => cfg.admins.includes(digits(j))) || nomorPengirim(m.key).some((n) => cfg.admins.includes(n))) return true;
   if (chat.endsWith('@g.us')) {
     try {
       const meta = await sock.groupMetadata(chat);
@@ -128,6 +128,17 @@ function ambilPesan(key) {
 // Sesi enkripsi per nomor bisa rusak di satu perangkat (mis. di HP pesan bot selalu "Menunggu pesan ini",
 // di WA laptop normal). Hapus sesi nomor itu supaya bot membuat sesi baru saat mengirim pesan berikutnya.
 const AUTH_DIR = path.join(__dirname, '..', 'auth');
+// Akun WhatsApp yang sudah pindah ke ID samaran (@lid): catat pasangan lid -> nomor setiap kali WhatsApp
+// menyebut keduanya, supaya pesan berikutnya yang hanya membawa @lid tetap dikenali (login, /kumpul, dll.).
+function pelajariLid(lid, pn) {
+  if (!String(lid).endsWith('@lid') || !String(pn).endsWith('@s.whatsapp.net')) return;
+  try { db.simpanLid(digits(lid), digits(pn)); } catch (err) { log.warn({ err }, 'gagal menyimpan pasangan lid'); }
+}
+function nomorPengirim(key) {
+  pelajariLid(key.remoteJid, key.senderPn); pelajariLid(key.participant, key.participantPn);
+  pelajariLid(key.remoteJid, key.remoteJidAlt); pelajariLid(key.participant, key.participantAlt);
+  return senderNumbers(key, db.pnDariLid);
+}
 let authKeys = null;
 async function resetSesi(users) {
   if (!authKeys) throw new Error('bot belum siap');
@@ -289,6 +300,10 @@ async function start() {
     }
   });
 
+  sock.ev.on('chats.phoneNumberShare', ({ lid, jid }) => pelajariLid(lid, jid));
+  const dariKontak = (cs) => { for (const c of cs || []) { pelajariLid(c.lid, c.id); pelajariLid(c.id, c.jid); } };
+  sock.ev.on('contacts.upsert', dariKontak); sock.ev.on('contacts.update', dariKontak);
+
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (type !== 'notify') return;
     for (const m of messages) {
@@ -303,7 +318,7 @@ async function start() {
         try {
           const reply = diGrup
             ? 'Untuk keamanan, minta link masuk lewat chat pribadi ke nomor bot ini: kirim *login*.'
-            : loginReply(createLoginToken(db, senderNumbers(m.key)), process.env.WEB_URL);
+            : loginReply(createLoginToken(db, nomorPengirim(m.key)), process.env.WEB_URL);
           await sock.sendMessage(chat, { text: reply }, { quoted: m });
         } catch (err) { log.error({ err }, 'gagal memproses permintaan login'); }
         continue;
@@ -311,7 +326,7 @@ async function start() {
       // /perbaikisesi dari chat pribadi: reset sesi enkripsi pengirim, lalu kirim pesan uji dengan sesi baru.
       if (pribadi && PERBAIKI_SESI.test(text)) {
         try {
-          const n = await resetSesi([chat, m.key.senderPn, m.key.remoteJidAlt, ...senderNumbers(m.key)].filter(Boolean));
+          const n = await resetSesi([chat, m.key.senderPn, m.key.remoteJidAlt, ...nomorPengirim(m.key)].filter(Boolean));
           await sock.sendMessage(chat, { text: `🔄 *Sesi chat diperbarui* (${n} sesi lama dihapus).\n\nKalau pesan ini terbaca di HP, berarti sudah normal. Pesan lama yang tertahan "Menunggu pesan ini" tidak bisa dipulihkan, tapi pesan berikutnya dari bot akan terbaca.` });
         } catch (err) { log.error({ err }, 'gagal reset sesi'); }
         continue;
@@ -321,7 +336,7 @@ async function start() {
       const quoted = ctx?.quotedMessage?.conversation || ctx?.quotedMessage?.extendedTextMessage?.text || ctx?.quotedMessage?.imageMessage?.caption;
       if (quoted && !/^[/!.]/.test(text)) {
         try {
-          const akun = senderNumbers(m.key).map((n) => db.akunByWa(n)).find(Boolean) || null;
+          const akun = nomorPengirim(m.key).map((n) => db.akunByWa(n)).find(Boolean) || null;
           const reply = handleBalasan(db, text, quoted, akun);
           if (reply) await sock.sendMessage(chat, { text: reply }, { quoted: m });
         } catch (err) { log.error({ err }, 'gagal memproses balasan'); }
@@ -329,7 +344,7 @@ async function start() {
       }
       if (!/^[/!.]\w/.test(text)) continue;
       try {
-        const akun = senderNumbers(m.key).map((n) => db.akunByWa(n)).find(Boolean) || null;
+        const akun = nomorPengirim(m.key).map((n) => db.akunByWa(n)).find(Boolean) || null;
         const reply = handle(db, text, { isAdmin: await isAdmin(m), chatJid: m.key.remoteJid, akun, oleh: akun?.nama || m.pushName || 'Anggota' });
         if (reply) await sock.sendMessage(m.key.remoteJid, { text: reply }, { quoted: m });
       } catch (err) {
