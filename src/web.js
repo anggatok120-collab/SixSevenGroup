@@ -944,6 +944,11 @@ function createWeb(db, { password, cfg, bot: botIn = noBot, secret, backupDir = 
     db.delAkun(id); catat(req, 'hapus', 'akun', `${a.nama} (@${a.username})`); res.json({ ok: true });
   });
 
+  // Cek kesehatan publik untuk pemantau luar (GitHub Actions). Hanya status, tanpa data.
+  app.get('/api/health', (req, res) => {
+    const st = bot.status?.() || {};
+    res.json({ ok: true, wa: !!st.wa, logout: !!st.logout, putusMenit: !st.wa && st.putusSejak ? Math.floor((Date.now() - st.putusSejak) / 60000) : 0 });
+  });
   app.use('/api', (req, res) => res.status(404).json({ error: 'Tidak ditemukan' }));
   return app;
 }

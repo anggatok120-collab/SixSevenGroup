@@ -3,10 +3,12 @@ name: Tes & deploy ke VPS
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]   # PR (termasuk Dependabot) hanya dites, tidak di-deploy
   workflow_dispatch: {}
 
 concurrency:
-  group: deploy-vps
+  group: ${{ github.event_name == 'pull_request' && format('tes-{0}', github.ref) || 'deploy-vps' }}
   cancel-in-progress: false
 
 jobs:
@@ -23,6 +25,7 @@ jobs:
 
   deploy:
     needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     env:
       HOST: ${{ secrets.VPS_HOST }}

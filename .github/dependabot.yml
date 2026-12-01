@@ -1,0 +1,17 @@
+# Cek versi baru library tiap minggu (termasuk Baileys / WhatsApp) supaya tidak tertinggal diam-diam.
+# PR dari Dependabot otomatis dites; merge kalau tesnya hijau.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      kecil:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

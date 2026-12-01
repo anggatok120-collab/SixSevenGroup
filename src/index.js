@@ -98,7 +98,7 @@ function perbaruiNamaGrup() {
   grupNama = null;
   if (sock && grupJid()) sock.groupMetadata(grupJid()).then((m) => { grupNama = m.subject; }).catch(() => {});
 }
-let putusSejak = null;
+let putusSejak = Date.now(); // dihitung sejak program menyala sampai sambungan pertama terbuka
 const UPLOAD_DIR = path.join(__dirname, '..', 'data', 'uploads');
 const terakhirKabar = {};
 const jidDari = (nomor) => (String(nomor).includes('@') ? String(nomor) : `${String(nomor).replace(/\D/g, '')}@s.whatsapp.net`);
@@ -414,12 +414,25 @@ function startSafe() {
 }
 
 startSafe();
+// Pemantau: WhatsApp terputus > 10 menit atau ter-logout → notifikasi push ke admin (lewat web, bukan WA,
+// karena WA-nya yang mati). Sekali per kejadian; aktif lagi setelah tersambung.
+let alarmPutus = false;
+setInterval(() => {
+  if (waConnected) { alarmPutus = false; return; }
+  const menit = putusSejak ? Math.round((Date.now() - putusSejak) / 60000) : 0;
+  if (alarmPutus || (!waLogout && menit < 10)) return;
+  alarmPutus = true;
+  log.error({ menit, logout: waLogout }, 'WhatsApp terputus terlalu lama, admin diberi tahu');
+  const admin = db.akunAll().filter((a) => a.role === 'admin' && a.status === 'aktif').map((a) => a.id);
+  kirimPush(db, { akunIds: admin, title: '⚠️ Bot WhatsApp terputus', body: waLogout ? 'Bot ter-logout dari WhatsApp. Buka Status Bot untuk menautkan ulang.' : `Sudah ${menit} menit tidak tersambung ke WhatsApp. Buka Status Bot.`, url: '/#status', tag: 'wa-putus' }).catch(() => {});
+}, 60000).unref();
 startAutoBackup(db, { at: cfg.backupAt, keep: cfg.backupKeep, log });
 
 const bot = {
   status: () => ({
     wa: waConnected,
     logout: waLogout,
+    putusSejak: waConnected ? null : putusSejak,
     tautan: tautanMode === 'qr' ? qrTautan : kodeTautan,
     nomor: sock?.user?.id ? digits(sock.user.id) : null,
     grupJid: grupJid() || null,
