@@ -1,0 +1,25 @@
+name: Pantau bot WhatsApp
+
+# Tiap jam cek dari luar VPS. Kalau bot terputus > 15 menit atau web tidak bisa dibuka,
+# workflow ini GAGAL dan GitHub mengirim email ke admin repo (cek Settings > Notifications > Actions).
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch: {}
+
+jobs:
+  cek:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      URL: ${{ vars.WEB_URL || 'https://iwak67gacor.web.id' }}
+    steps:
+      - name: Cek /api/health
+        run: |
+          set -o pipefail
+          j=$(curl -fsS --max-time 20 --retry 2 --retry-delay 10 "$URL/api/health") || { echo "::error::Web $URL tidak bisa dibuka"; exit 1; }
+          echo "$j"
+          wa=$(echo "$j" | jq -r .wa); logout=$(echo "$j" | jq -r .logout); menit=$(echo "$j" | jq -r .putusMenit)
+          if [ "$logout" = "true" ]; then echo "::error::Bot ter-logout dari WhatsApp. Tautkan ulang: Status Bot > Tautkan ulang WhatsApp bot"; exit 1; fi
+          if [ "$wa" != "true" ] && [ "$menit" -ge 15 ]; then echo "::error::Bot WhatsApp terputus $menit menit. Buka Status Bot, atau jalankan ulang workflow deploy"; exit 1; fi
+          echo "Bot WhatsApp normal"

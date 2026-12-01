@@ -99,6 +99,9 @@ sudo certbot --nginx -d kuliah.domainmu.com
 | Cari | `/cari laporan` |
 | Info mata kuliah / materi | `/matkul kalkulus`, `/materi kalkulus` |
 | Tandai sudah kumpul (pribadi) | `/kumpul 3`, atau balas pesan pengingat tugas dengan `udah` |
+| Tugas praktikum | `/praktikum`, `/kumpul P3` |
+| Grup tujuan (admin, ketik di grupnya) | `/pakaigrup` (hanya grup ini), `/tambahgrup` (tambah grup ini; pesan bot dikirim ke semua grup tujuan sekaligus), `/hapusgrup` |
+| Pesan bot tertahan "Menunggu pesan ini" | `/perbaikisesi` (kirim ke bot dari HP yang bermasalah) |
 
 Tanggal boleh `28-11`, `28/11`, `28-11-2026`, atau `2026-11-28`. Tanpa jam berarti 23:59.
 
@@ -121,6 +124,20 @@ Membuat key deploy (jalankan di VPS), lalu salin seluruh isi private key ke secr
 ```bash
 ssh-keygen -t ed25519 -N "" -C github-deploy -f ~/.ssh/github_deploy && cat ~/.ssh/github_deploy.pub >> ~/.ssh/authorized_keys && cat ~/.ssh/github_deploy
 ```
+
+## Kalau bot tidak membalas
+
+Peringatan otomatis:
+- **Notifikasi push** ke admin (web yang sudah mengizinkan notifikasi) kalau WhatsApp terputus > 10 menit atau ter-logout.
+- **Workflow "Pantau bot WhatsApp"** tiap jam mengecek `/api/health` dari luar VPS; kalau bot terputus > 15 menit, workflow gagal dan GitHub mengirim email.
+- **Dependabot** membuka PR tiap minggu kalau ada versi baru library (termasuk Baileys). PR otomatis dites; merge kalau hijau. Library WhatsApp yang tertinggal versi bisa membuat bot ditolak WhatsApp.
+
+Langkah pemulihan, berurutan:
+1. Web → **Status Bot**: lihat status WhatsApp dan catatan error.
+2. Actions → **Tes & deploy ke VPS** → *Run workflow*: me-restart bot; akhir log menulis `TERHUBUNG` / `LOGOUT`.
+3. Kalau `LOGOUT` atau tetap tidak tersambung: Status Bot → **Tautkan ulang WhatsApp bot** → kode 8 huruf (diketik di aplikasi WA nomor bot) atau scan QR.
+4. Pesan di satu HP tertahan "Menunggu pesan ini": kirim `/perbaikisesi` ke bot dari HP itu.
+5. Butuh log: Actions → **Lihat log bot** (nomor & token disamarkan).
 
 ## Pengembangan
 ```bash

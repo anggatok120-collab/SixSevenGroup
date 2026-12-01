@@ -918,7 +918,7 @@ function viewStatus() {
     <div class="card"><div class="card-head"><h2><i class="ph ph-heartbeat"></i>Kesehatan sistem</h2><button class="btn btn-secondary btn-sm" data-reload-status><i class="ph ph-arrows-clockwise"></i>Periksa ulang</button></div>
       <div class="tiles">
         ${tile(s.wa, 'whatsapp-logo', 'WhatsApp', s.wa ? `Terhubung${s.nomor ? ` sebagai +${esc(s.nomor)}` : ''}` : 'Belum terhubung')}
-        ${tile(!!s.grupJid, 'users-three', 'Grup tujuan', s.grupJid ? esc(s.grupNama || s.grupJid) : 'GROUP_JID belum diisi')}
+        ${tile(!!s.grupJid, 'users-three', (s.grupJids || []).length > 1 ? `${s.grupJids.length} grup tujuan` : 'Grup tujuan', s.grupJid ? esc(s.grupNama || s.grupJid) : 'GROUP_JID belum diisi')}
         ${tile(true, 'clock', 'Penjadwal', 'Memeriksa pengingat tiap menit')}
         ${tile(s.gagal24 === 0, 'paper-plane-tilt', 'Pengiriman 24 jam', s.gagal24 ? `${s.gagal24} pesan gagal` : 'Tidak ada kegagalan')}
       </div></div>
@@ -1266,7 +1266,7 @@ document.addEventListener('click', async (e) => {
   if ('logout' in d) return logout();
   if ('send' in d || 'testSend' in d) {
     el.disabled = true; const old = el.innerHTML; el.innerHTML = '<i class="ph ph-spinner"></i>Mengirim…';
-    try { await api('send' in d ? `/api/pengingat/kirim/${d.send}` : '/api/status/tes', { method: 'POST' }); toast('Pesan terkirim ke grup.'); if ('testSend' in d) loadStatus(); }
+    try { const r = await api('send' in d ? `/api/pengingat/kirim/${d.send}` : '/api/status/tes', { method: 'POST' }); toast(r.peringatan || 'Pesan terkirim ke grup.', r.peringatan ? 'error' : 'success'); if ('testSend' in d) loadStatus(); }
     catch (err) { toast(err.message, 'error'); }
     el.disabled = false; el.innerHTML = old;
   }

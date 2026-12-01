@@ -111,6 +111,9 @@ function openDb(file = path.join(__dirname, '..', 'data', 'kuliah.db')) {
       id INTEGER PRIMARY KEY AUTOINCREMENT, pertanyaan TEXT NOT NULL, opsi TEXT NOT NULL, ganda INTEGER NOT NULL DEFAULT 0,
       msg_id TEXT, msg TEXT, hasil TEXT, status TEXT NOT NULL DEFAULT 'baru', oleh TEXT, dibuat INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS poll_pesan (       -- satu polling bisa dikirim ke beberapa grup: satu baris per pesan
+      msg_id TEXT PRIMARY KEY, polling_id INTEGER NOT NULL, jid TEXT, msg TEXT NOT NULL, hasil TEXT
+    );
     CREATE TABLE IF NOT EXISTS push_sub (
       endpoint TEXT PRIMARY KEY, akun_id INTEGER NOT NULL, data TEXT NOT NULL, dibuat INTEGER NOT NULL
     );
@@ -389,9 +392,13 @@ function openDb(file = path.join(__dirname, '..', 'data', 'kuliah.db')) {
       .run({ ...p, opsi: JSON.stringify(p.opsi), ganda: p.ganda ? 1 : 0, dibuat: Date.now() }).lastInsertRowid,
     setPollingTerkirim: (id, msgId, msg) => one("UPDATE polling SET msg_id = ?, msg = ?, status = 'terkirim' WHERE id = ?").run(msgId, msg, id),
     setPollingStatus: (id, status) => one('UPDATE polling SET status = ? WHERE id = ?').run(status, id),
-    pollingByMsgId: (msgId) => one('SELECT * FROM polling WHERE msg_id = ?').get(msgId),
+    pollingByMsgId: (msgId) => one('SELECT * FROM polling WHERE msg_id = ? OR id = (SELECT polling_id FROM poll_pesan WHERE msg_id = ?)').get(msgId, msgId),
+    addPollPesan: (msgId, pollingId, jid, msg) => one('INSERT OR REPLACE INTO poll_pesan (msg_id, polling_id, jid, msg) VALUES (?, ?, ?, ?)').run(msgId, pollingId, jid, msg),
+    pollPesan: (msgId) => one('SELECT * FROM poll_pesan WHERE msg_id = ?').get(msgId),
+    pollPesanSemua: (pollingId) => one('SELECT * FROM poll_pesan WHERE polling_id = ?').all(pollingId),
+    setPollPesanHasil: (msgId, hasil) => one('UPDATE poll_pesan SET hasil = ? WHERE msg_id = ?').run(JSON.stringify(hasil), msgId),
     setPollingHasil: (id, hasil) => one('UPDATE polling SET hasil = ? WHERE id = ?').run(JSON.stringify(hasil), id),
-    delPolling: (id) => one('DELETE FROM polling WHERE id = ?').run(id).changes,
+    delPolling: (id) => { one('DELETE FROM poll_pesan WHERE polling_id = ?').run(id); return one('DELETE FROM polling WHERE id = ?').run(id).changes; },
 
     // Langganan notifikasi push
     pushSubs: (akunIds = null) => (akunIds ? one(`SELECT * FROM push_sub WHERE akun_id IN (${akunIds.map(() => '?').join(',') || 'NULL'})`).all(...akunIds) : one('SELECT * FROM push_sub').all()),

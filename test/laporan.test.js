@@ -88,3 +88,16 @@ test('salinan pesan keluar disimpan untuk kirim ulang dan dibersihkan setelah 7 
   assert.equal(db.bersihkanPesanKeluar(Date.now() - 7 * 86400000), 0);
   assert.equal(db.bersihkanPesanKeluar(Date.now() + 1000), 1);
 });
+
+test('/api/health: status WhatsApp publik tanpa login, tanpa data', async () => {
+  const fs = require('fs'); const os = require('os'); const path = require('path');
+  const { createWeb } = require('../src/web');
+  const st = { wa: false, logout: false, putusSejak: Date.now() - 20 * 60000 };
+  const srv = createWeb(openDb(':memory:'), { password: 'rahasia123', cfg: loadConfig({}), bot: { status: () => st }, uploadDir: fs.mkdtempSync(path.join(os.tmpdir(), 'u-')), push: async () => 0 }).listen(0);
+  const url = `http://127.0.0.1:${srv.address().port}/api/health`;
+  try {
+    assert.deepEqual(await (await fetch(url)).json(), { ok: true, wa: false, logout: false, putusMenit: 20 });
+    st.wa = true; st.putusSejak = null;
+    assert.deepEqual(await (await fetch(url)).json(), { ok: true, wa: true, logout: false, putusMenit: 0 });
+  } finally { srv.close(); }
+});
