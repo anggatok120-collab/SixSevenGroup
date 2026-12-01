@@ -865,7 +865,7 @@ backupCard = function () {
 
 // ================= Klik untuk fitur tambahan =================
 document.addEventListener('click', async (e) => {
-  const el = e.target.closest('[data-ubah-tujuan],[data-ganti-grup],[data-pakai-grup],[data-semester],[data-png],[data-absen],[data-absen-semua],[data-materi-del],[data-kelompok-edit],[data-bagi-acak],[data-add-tugas-on],[data-add-ujian-on],[data-add-kelas-mk],[data-add-tugas-mk],[data-add-ujian-mk],[data-pin],[data-pg-tab],[data-template],[data-gambar-hapus],[data-opsi-add],[data-opsi-del],[data-poll-del],[data-poll-muat],[data-pulih],[data-akun-massal],[data-setujui],[data-undangan],[data-tema],[data-push-tes],[data-foto-del],[data-jeda-off],[data-cal-mode],[data-cal-jenis],[data-libur-add],[data-libur-del],[data-backup-pulih],[data-filter-set],[data-laporan-kirim],[data-perbaiki-sesi]');
+  const el = e.target.closest('[data-ubah-tujuan],[data-ganti-grup],[data-pakai-grup],[data-semester],[data-png],[data-absen],[data-absen-semua],[data-materi-del],[data-kelompok-edit],[data-bagi-acak],[data-add-tugas-on],[data-add-ujian-on],[data-add-kelas-mk],[data-add-tugas-mk],[data-add-ujian-mk],[data-pin],[data-pg-tab],[data-template],[data-gambar-hapus],[data-opsi-add],[data-opsi-del],[data-poll-del],[data-poll-muat],[data-pulih],[data-akun-massal],[data-setujui],[data-undangan],[data-tema],[data-push-tes],[data-foto-del],[data-jeda-off],[data-cal-mode],[data-cal-jenis],[data-libur-add],[data-libur-del],[data-backup-pulih],[data-filter-set],[data-laporan-kirim],[data-perbaiki-sesi],[data-tautkan]');
   if (!el) return;
   const d = el.dataset;
   try {
@@ -909,6 +909,26 @@ document.addEventListener('click', async (e) => {
       S.undangan = (await api('/api/undangan', { method: 'POST', body: { aktif: d.undangan !== 'off' } })).undangan; return viewAkun();
     }
     if ('tema' in d) { terapkanTema(d.tema); return viewProfil(); }
+    if ('tautkan' in d) {
+      const nomor = (S.status?.nomor || S.status?.tautan?.nomor || '');
+      return bukaModal({
+        eyebrow: 'Status bot', title: 'Tautkan ulang WhatsApp bot',
+        body: `<p class="muted" style="margin:0">Sesi WhatsApp bot sekarang diputus dan dicadangkan (tidak dihapus), lalu bot meminta <b>kode tautan 8 huruf</b>. Selama belum ditautkan, bot tidak mengirim dan membalas pesan.</p>
+          <label class="field"><span>Nomor WhatsApp bot</span><input type="tel" name="nomor" required inputmode="numeric" placeholder="62812…" value="${esc(nomor)}"></label>`,
+        foot: '<button type="button" class="btn btn-secondary" data-close>Batal</button><button class="btn btn-primary" id="mSubmit"><i class="ph ph-link"></i>Putus &amp; minta kode</button>',
+        onSubmit: async (fd) => {
+          $('#mSubmit').innerHTML = '<i class="ph ph-spinner"></i>Meminta kode…';
+          const t = await api('/api/status/tautkan', { method: 'POST', body: { nomor: fd.get('nomor') } });
+          $('#modal').close(); S.status = { ...(S.status || {}), wa: false, tautan: t }; viewStatus(); $('.tautan-card')?.scrollIntoView({ block: 'start' }); toast('Kode tautan dibuat. Masukkan di HP nomor bot.');
+          // Pantau sampai tersambung (maks. 5 menit).
+          const mulai = Date.now();
+          const pantau = setInterval(async () => {
+            if (Date.now() - mulai > 300000 || S.view !== 'status') return clearInterval(pantau);
+            try { const st = await api('/api/status'); S.status = { ...S.status, ...st }; if (st.wa) { clearInterval(pantau); toast('WhatsApp bot tersambung lagi.'); loadStatus(); } else viewStatus(); } catch { /* coba lagi */ }
+          }, 4000);
+        },
+      });
+    }
     if ('perbaikiSesi' in d) {
       el.disabled = true;
       try { const r = await api('/api/status/perbaiki-sesi', { method: 'POST', body: { nomor: $('#sesiNomor').value } }); toast(`Sesi +${r.nomor} diperbarui (${r.sesi} sesi lama dihapus). Cek pesan uji di HP.`); } finally { el.disabled = false; }
