@@ -138,6 +138,13 @@ function pelajariLid(lid, pn) {
   if (!String(lid).endsWith('@lid') || !String(pn).endsWith('@s.whatsapp.net')) return;
   try { db.simpanLid(digits(lid), digits(pn)); } catch (err) { log.warn({ err }, 'gagal menyimpan pasangan lid'); }
 }
+// Balas chat @lid ke nomor HP-nya: Baileys 6.7 gagal kirim ke @lid kalau creds.me.lid kosong (terjadi setelah tautkan ulang).
+function tujuanBalas(key) {
+  const chat = key.remoteJid || '';
+  if (!chat.endsWith('@lid')) return chat;
+  const pn = nomorPengirim(key)[0];
+  return pn ? jidDari(pn) : chat;
+}
 function nomorPengirim(key) {
   pelajariLid(key.remoteJid, key.senderPn); pelajariLid(key.participant, key.participantPn);
   pelajariLid(key.remoteJid, key.remoteJidAlt); pelajariLid(key.participant, key.participantAlt);
@@ -351,7 +358,7 @@ async function start() {
           const reply = diGrup
             ? 'Untuk keamanan, minta link masuk lewat chat pribadi ke nomor bot ini: kirim *login*.'
             : loginReply(createLoginToken(db, nomorPengirim(m.key)), process.env.WEB_URL);
-          await sock.sendMessage(chat, { text: reply }, { quoted: m });
+          await sock.sendMessage(tujuanBalas(m.key), { text: reply }, { quoted: m });
         } catch (err) { log.error({ err }, 'gagal memproses permintaan login'); }
         continue;
       }
@@ -359,7 +366,7 @@ async function start() {
       if (pribadi && PERBAIKI_SESI.test(text)) {
         try {
           const n = await resetSesi([chat, m.key.senderPn, m.key.remoteJidAlt, ...nomorPengirim(m.key)].filter(Boolean));
-          await sock.sendMessage(chat, { text: `🔄 *Sesi chat diperbarui* (${n} sesi lama dihapus).\n\nKalau pesan ini terbaca di HP, berarti sudah normal. Pesan lama yang tertahan "Menunggu pesan ini" tidak bisa dipulihkan, tapi pesan berikutnya dari bot akan terbaca.` });
+          await sock.sendMessage(tujuanBalas(m.key), { text: `🔄 *Sesi chat diperbarui* (${n} sesi lama dihapus).\n\nKalau pesan ini terbaca di HP, berarti sudah normal. Pesan lama yang tertahan "Menunggu pesan ini" tidak bisa dipulihkan, tapi pesan berikutnya dari bot akan terbaca.` });
         } catch (err) { log.error({ err }, 'gagal reset sesi'); }
         continue;
       }
@@ -370,7 +377,7 @@ async function start() {
         try {
           const akun = nomorPengirim(m.key).map((n) => db.akunByWa(n)).find(Boolean) || null;
           const reply = handleBalasan(db, text, quoted, akun);
-          if (reply) await sock.sendMessage(chat, { text: reply }, { quoted: m });
+          if (reply) await sock.sendMessage(tujuanBalas(m.key), { text: reply }, { quoted: m });
         } catch (err) { log.error({ err }, 'gagal memproses balasan'); }
         continue;
       }
@@ -378,7 +385,7 @@ async function start() {
       try {
         const akun = nomorPengirim(m.key).map((n) => db.akunByWa(n)).find(Boolean) || null;
         const reply = handle(db, text, { isAdmin: await isAdmin(m), chatJid: m.key.remoteJid, akun, oleh: akun?.nama || m.pushName || 'Anggota' });
-        if (reply) await sock.sendMessage(m.key.remoteJid, { text: reply }, { quoted: m });
+        if (reply) await sock.sendMessage(tujuanBalas(m.key), { text: reply }, { quoted: m });
       } catch (err) {
         log.error({ err }, 'gagal memproses perintah');
       }
