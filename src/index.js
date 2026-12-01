@@ -52,6 +52,8 @@ let sock = null;
 let ticker = null;
 let waConnected = false;
 let waSejak = null;
+// Tautkan ulang lewat web: nomor bot untuk kode tautan, kode terakhir, dan status logout.
+let tautanNomor = null; let kodeTautan = null; let waLogout = false;
 let grupNama = null;
 
 const textOf = (m) => m.message?.conversation
@@ -226,8 +228,17 @@ async function laporanTerjadwal() {
   catch (err) { db.addLog('laporan', 'gagal', err.message); log.error({ err }, 'gagal kirim laporan server'); }
 }
 
+/** Pindahkan sesi lama ke auth.bak-<waktu> (tidak dihapus, bisa dikembalikan) supaya bot bisa ditautkan dari awal. */
+function cadangkanSesi() {
+  if (!fs.existsSync(AUTH_DIR)) return null;
+  const tujuan = `${AUTH_DIR}.bak-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+  fs.renameSync(AUTH_DIR, tujuan);
+  log.warn({ tujuan: path.basename(tujuan) }, 'sesi WhatsApp lama dicadangkan');
+  return tujuan;
+}
+
 async function start() {
-  const { state, saveCreds } = await useMultiFileAuthState(path.join(__dirname, '..', 'auth'));
+  const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
   const { version } = await fetchLatestBaileysVersion();
   const blog = log.child({ module: 'baileys' }, { level: 'warn' });
   authKeys = makeCacheableSignalKeyStore(state.keys, blog);
@@ -259,17 +270,22 @@ async function start() {
 
   // Alternatif QR: kalau PAIRING_NUMBER diisi, bot minta kode tautan 8 huruf
   // yang dimasukkan di HP bot (WhatsApp > Perangkat tertaut > Tautkan dengan nomor telepon).
-  const pairNum = (process.env.PAIRING_NUMBER || '').replace(/\D/g, '');
+  const pairNum = tautanNomor || (process.env.PAIRING_NUMBER || '').replace(/\D/g, '');
   if (pairNum && !sock.authState.creds.registered) {
+    const s0 = sock;
     setTimeout(async () => {
+      if (s0 !== sock) return; // socket sudah diganti
       try {
         const code = await sock.requestPairingCode(pairNum);
-        log.info(`KODE TAUTAN WHATSAPP: ${code}`);
+        kodeTautan = { kode: code, nomor: pairNum, at: Date.now() };
+        log.info('kode tautan WhatsApp dibuat (lihat di web: Status Bot)');
         console.log(`\n=== KODE TAUTAN WHATSAPP: ${code} ===\n`);
       } catch (err) { log.error({ err }, 'gagal minta kode tautan'); }
     }, 3000);
   }
+  const ini = sock;
   sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
+    if (ini !== sock) return; // event dari socket lama yang sudah diganti (tautkan ulang)
     if (qr && !pairNum) {
       console.log('Scan QR ini dari WhatsApp > Perangkat tertaut:');
       qrcode.generate(qr, { small: true });
@@ -282,7 +298,7 @@ async function start() {
         const menit = Math.round((Date.now() - putusSejak) / 60000);
         setTimeout(() => kabariAdmin(`⚠️ *Bot sempat terputus dari WhatsApp selama ${menit} menit.*\nSekarang sudah tersambung lagi. Pengingat yang jatuh tempo saat terputus lebih dari 10 menit tidak dikirim ulang.`, 'putus'), 5000);
       }
-      putusSejak = null;
+      putusSejak = null; waLogout = false; kodeTautan = null; tautanNomor = null;
       perbaruiNamaGrup();
       log.info('Terhubung ke WhatsApp');
       if (!grupJid()) log.warn('Grup tujuan belum diatur. Admin ketik /pakaigrup di grup kelas, atau pilih di menu Status Bot.');
@@ -291,9 +307,12 @@ async function start() {
       waConnected = false;
       if (!putusSejak) putusSejak = Date.now();
       const code = lastDisconnect?.error?.output?.statusCode;
-      if (code === DisconnectReason.loggedOut) {
-        log.error('Logout dari WhatsApp. Hapus folder auth/ lalu jalankan ulang untuk scan QR.');
-        process.exit(1);
+      if (code === DisconnectReason.loggedOut && !tautanNomor) {
+        // Jangan matikan program (web tetap jalan): cadangkan sesi, tunggu admin minta kode tautan di web.
+        waLogout = true;
+        log.error('Bot logout dari WhatsApp. Tautkan ulang lewat web: Status Bot > Tautkan ulang WhatsApp.');
+        try { cadangkanSesi(); } catch (err) { log.error({ err }, 'gagal mencadangkan sesi'); }
+        return;
       }
       log.warn({ code }, 'Koneksi putus, menyambung ulang...');
       setTimeout(startSafe, 3000);
@@ -372,6 +391,8 @@ startAutoBackup(db, { at: cfg.backupAt, keep: cfg.backupKeep, log });
 const bot = {
   status: () => ({
     wa: waConnected,
+    logout: waLogout,
+    tautan: kodeTautan,
     nomor: sock?.user?.id ? digits(sock.user.id) : null,
     grupJid: grupJid() || null,
     tujuan: tujuanSetel(),
@@ -384,6 +405,17 @@ const bot = {
   send: async (text, { gambar } = {}) => {
     if (!sock || !waConnected) throw new Error('bot belum terhubung ke WhatsApp');
     await sock.sendMessage(jidGrupAtauPribadi(), gambar && fs.existsSync(gambar) ? { image: fs.readFileSync(gambar), caption: text } : { text });
+  },
+  /** Putus sesi sekarang, cadangkan, lalu minta kode tautan 8 huruf untuk nomor bot. */
+  tautkanUlang: async (nomor) => {
+    tautanNomor = nomor; kodeTautan = null;
+    const lama = sock; sock = null; waConnected = false;
+    try { lama?.end(undefined); } catch { /* abaikan */ }
+    cadangkanSesi();
+    startSafe();
+    for (let i = 0; i < 40 && !kodeTautan; i++) await jeda(500);
+    if (!kodeTautan) throw new Error('kode belum didapat dari WhatsApp, tunggu sebentar lalu muat ulang halaman');
+    return kodeTautan;
   },
   perbaikiSesi: async (nomor) => {
     if (!sock || !waConnected) throw new Error('bot belum terhubung ke WhatsApp');

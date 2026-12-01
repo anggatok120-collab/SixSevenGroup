@@ -688,6 +688,13 @@ function createWeb(db, { password, cfg, bot: botIn = noBot, secret, backupDir = 
     if (!bot.laporan) return bad(res, 'Laporan server hanya tersedia saat bot berjalan');
     try { res.json(await bot.laporan()); } catch (err) { res.status(500).json({ error: err.message }); }
   });
+  app.post('/api/status/tautkan', admin, async (req, res) => {
+    const nomor = String(req.body?.nomor || '').replace(/\D/g, '').replace(/^0/, '62');
+    if (!/^\d{9,15}$/.test(nomor)) return bad(res, 'Nomor WA bot tidak valid');
+    if (!bot.tautkanUlang) return bad(res, 'Hanya tersedia saat bot berjalan');
+    catat(req, 'ubah', 'bot', `Tautkan ulang WhatsApp bot +${nomor}`);
+    try { res.json(await bot.tautkanUlang(nomor)); } catch (err) { res.status(502).json({ error: err.message }); }
+  });
   app.post('/api/status/perbaiki-sesi', admin, async (req, res) => {
     const nomor = String(req.body?.nomor || '').replace(/\D/g, '').replace(/^0/, '62');
     if (!/^\d{9,15}$/.test(nomor)) return bad(res, 'Nomor WA tidak valid');
@@ -732,6 +739,7 @@ function createWeb(db, { password, cfg, bot: botIn = noBot, secret, backupDir = 
       pesanTerakhir: st.pesanTerakhir || null,
       penjadwal: st.penjadwal || null,
       tujuan: st.tujuan || db.getSetting('tujuan') || { mode: 'grup' },
+      logout: !!st.logout, tautan: st.tautan || null,
       catatan: st.catatan || [],
     });
   });

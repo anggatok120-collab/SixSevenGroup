@@ -914,6 +914,7 @@ function viewStatus() {
   const numTile = (icon, label, val) => `<div class="tile num-tile"><small><i class="ph ph-${icon}"></i> ${label}</small><strong>${val}</strong></div>`;
   $('#content').innerHTML = `
     ${pageHead('robot', 'Status bot', 'Kesehatan bot WhatsApp, isi database, dan riwayat pesan yang dikirim ke grup.', [[s.wa ? 'Online' : 'Offline', 'WhatsApp'], [s.gagal24, 'Gagal 24 jam']])}
+    ${s.tautan || s.logout ? `<div class="card tautan-card" data-tone="warning">${tautanIsi(s)}</div>` : ''}
     <div class="card"><div class="card-head"><h2><i class="ph ph-heartbeat"></i>Kesehatan sistem</h2><button class="btn btn-secondary btn-sm" data-reload-status><i class="ph ph-arrows-clockwise"></i>Periksa ulang</button></div>
       <div class="tiles">
         ${tile(s.wa, 'whatsapp-logo', 'WhatsApp', s.wa ? `Terhubung${s.nomor ? ` sebagai +${esc(s.nomor)}` : ''}` : 'Belum terhubung')}
@@ -930,10 +931,22 @@ function viewStatus() {
         <button class="btn btn-primary" data-test-send ${s.wa && s.grupJid ? '' : 'disabled'}><i class="ph ph-paper-plane-tilt"></i>Kirim tes ke grup</button>
         <div class="sesi-box"><b>Pesan bot di HP tertahan "Menunggu pesan ini"?</b>
           <p class="muted">Biasanya sesi enkripsi di satu perangkat rusak (di WA laptop normal, di HP tidak). Perbarui sesinya, lalu bot mengirim pesan uji. Bisa juga dengan mengirim <b>/perbaikisesi</b> ke bot dari HP itu.</p>
+          <div class="sesi-row"><button class="btn btn-secondary btn-sm" data-tautkan><i class="ph ph-link"></i>Tautkan ulang WhatsApp bot</button></div>
+          <p class="muted">Bot sama sekali tidak membalas atau ter-logout? Tautkan ulang dengan kode 8 huruf, tanpa SSH.</p>
           <div class="sesi-row"><label class="inline-field sesi-in">Nomor <input type="tel" id="sesiNomor" inputmode="numeric" placeholder="62812…" value="${esc(s.tujuan?.nomor || '')}"></label><button class="btn btn-secondary btn-sm" data-perbaiki-sesi ${s.wa ? '' : 'disabled'}><i class="ph ph-arrows-clockwise"></i>Perbarui sesi</button></div></div></div>
     </div>
     ${backupCard()}`;
 }
+// Kode tautan WhatsApp (tautkan ulang bot lewat web).
+function tautanIsi(s) {
+  const t = s.tautan;
+  if (!t) return `<div class="card-head"><h2><i class="ph ph-link-break"></i>Bot ter-logout dari WhatsApp</h2></div><p class="muted" style="margin:0">Bot tidak bisa mengirim atau membalas pesan sampai ditautkan ulang.</p><div><button class="btn btn-primary btn-sm" data-tautkan><i class="ph ph-link"></i>Minta kode tautan</button></div>`;
+  return `<div class="card-head"><h2><i class="ph ph-link"></i>Kode tautan WhatsApp</h2><button class="btn btn-secondary btn-sm" data-reload-status><i class="ph ph-arrows-clockwise"></i>Muat ulang</button></div>
+    <div class="kode-tautan" aria-label="Kode tautan">${esc(t.kode.replace(/(.{4})(.{4})/, '$1-$2'))}</div>
+    <ol class="tautan-langkah"><li>Buka WhatsApp di HP nomor bot <b>+${esc(t.nomor)}</b>.</li><li><b>Perangkat tertaut</b> → <b>Tautkan perangkat</b> → <b>Tautkan dengan nomor telepon saja</b>.</li><li>Masukkan kode di atas. Kode dibuat ${fxLaluAman(t.at)} dan hanya berlaku beberapa menit; kalau ditolak, minta kode baru.</li></ol>
+    <div><button class="btn btn-secondary btn-sm" data-tautkan><i class="ph ph-arrows-clockwise"></i>Minta kode baru</button></div>`;
+}
+const fxLaluAman = (ms) => (typeof fxLalu === 'function' ? fxLalu(ms) : hm(ms));
 const fmtSize = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 function backupCard() {
   const b = S.backup; if (!b) return '';
