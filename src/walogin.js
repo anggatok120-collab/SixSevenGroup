@@ -14,11 +14,13 @@ function normalWa(v) {
   return /^\d{9,15}$/.test(d) ? d : null;
 }
 
-/** Ambil semua nomor telepon pengirim dari pesan Baileys (chat pribadi, termasuk akun LID). */
-function senderNumbers(key = {}) {
-  return [key.remoteJid, key.senderPn, key.participant, key.participantPn, key.remoteJidAlt]
-    .filter((j) => typeof j === 'string' && j.endsWith('@s.whatsapp.net'))
-    .map((j) => j.split('@')[0].split(':')[0]);
+/** Ambil semua nomor telepon pengirim dari pesan Baileys (chat pribadi, termasuk akun LID).
+ *  `pnDariLid` (opsional): cari nomor dari ID samaran @lid yang pernah dipelajari, untuk pesan tanpa sender_pn. */
+function senderNumbers(key = {}, pnDariLid = null) {
+  const jids = [key.remoteJid, key.senderPn, key.participant, key.participantPn, key.remoteJidAlt].filter((j) => typeof j === 'string');
+  const pn = jids.filter((j) => j.endsWith('@s.whatsapp.net')).map((j) => j.split('@')[0].split(':')[0]);
+  if (pnDariLid) for (const j of jids.filter((x) => x.endsWith('@lid'))) { const n = pnDariLid(j.split('@')[0].split(':')[0]); if (n) pn.push(n); }
+  return [...new Set(pn)];
 }
 
 const isLoginRequest = (text) => /^\s*[/!.]?\s*(login|masuk)\s*$/i.test(String(text || ''));

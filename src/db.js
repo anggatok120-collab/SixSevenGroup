@@ -132,6 +132,9 @@ function openDb(file = path.join(__dirname, '..', 'data', 'kuliah.db')) {
     CREATE TABLE IF NOT EXISTS pesan_keluar (     -- salinan pesan yang dikirim bot, untuk melayani permintaan kirim ulang WhatsApp
       id TEXT PRIMARY KEY, msg TEXT NOT NULL, at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS lid_map (          -- ID samaran WhatsApp (@lid) -> nomor HP, dipelajari dari pesan masuk
+      lid TEXT PRIMARY KEY, pn TEXT NOT NULL, at INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS log_kirim (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       at INTEGER NOT NULL,
@@ -307,6 +310,9 @@ function openDb(file = path.join(__dirname, '..', 'data', 'kuliah.db')) {
     simpanPesanKeluar: (id, msg) => one('INSERT OR REPLACE INTO pesan_keluar (id, msg, at) VALUES (?, ?, ?)').run(id, msg, Date.now()),
     pesanKeluar: (id) => one('SELECT msg FROM pesan_keluar WHERE id = ?').get(id)?.msg || null,
     bersihkanPesanKeluar: (before) => one('DELETE FROM pesan_keluar WHERE at < ?').run(before).changes,
+
+    simpanLid: (lid, pn) => one('INSERT INTO lid_map (lid, pn, at) VALUES (?, ?, ?) ON CONFLICT(lid) DO UPDATE SET pn = excluded.pn, at = excluded.at WHERE pn != excluded.pn').run(lid, pn, Date.now()),
+    pnDariLid: (lid) => one('SELECT pn FROM lid_map WHERE lid = ?').get(lid)?.pn || null,
 
     // ---- Praktikum ----
     praktikumAll: () => one('SELECT * FROM praktikum ORDER BY nama COLLATE NOCASE').all(),

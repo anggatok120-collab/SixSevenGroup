@@ -95,6 +95,12 @@ test('masuk lewat WhatsApp: link sekali pakai', async () => {
   assert.equal(normalWa('+62 812 3456 7890'), '6281234567890');
   assert.equal(normalWa('12'), null);
   assert.deepEqual(senderNumbers({ remoteJid: '123@lid', senderPn: '6281234567890@s.whatsapp.net' }), ['6281234567890']);
+  // pesan @lid tanpa sender_pn: dikenali lewat pasangan lid -> nomor yang pernah dipelajari
+  const dbl = require('../src/db').openDb(':memory:');
+  assert.deepEqual(senderNumbers({ remoteJid: '123@lid' }, dbl.pnDariLid), []);
+  dbl.simpanLid('123', '6281234567890');
+  assert.deepEqual(senderNumbers({ remoteJid: '123@lid' }, dbl.pnDariLid), ['6281234567890']);
+  assert.deepEqual(senderNumbers({ remoteJid: 'g@g.us', participant: '123:5@lid' }, dbl.pnDariLid), ['6281234567890']);
   assert.ok(isLoginRequest('login') && isLoginRequest(' Masuk ') && isLoginRequest('/login'));
   assert.ok(!isLoginRequest('masuk kelas jam berapa'));
 
