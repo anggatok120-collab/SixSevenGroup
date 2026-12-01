@@ -689,11 +689,12 @@ function createWeb(db, { password, cfg, bot: botIn = noBot, secret, backupDir = 
     try { res.json(await bot.laporan()); } catch (err) { res.status(500).json({ error: err.message }); }
   });
   app.post('/api/status/tautkan', admin, async (req, res) => {
+    const mode = req.body?.mode === 'qr' ? 'qr' : 'kode';
     const nomor = String(req.body?.nomor || '').replace(/\D/g, '').replace(/^0/, '62');
-    if (!/^\d{9,15}$/.test(nomor)) return bad(res, 'Nomor WA bot tidak valid');
+    if (mode === 'kode' && !/^\d{9,15}$/.test(nomor)) return bad(res, 'Nomor WA bot tidak valid');
     if (!bot.tautkanUlang) return bad(res, 'Hanya tersedia saat bot berjalan');
-    catat(req, 'ubah', 'bot', `Tautkan ulang WhatsApp bot +${nomor}`);
-    try { res.json(await bot.tautkanUlang(nomor)); } catch (err) { res.status(502).json({ error: err.message }); }
+    catat(req, 'ubah', 'bot', mode === 'qr' ? 'Tautkan ulang WhatsApp bot (QR)' : `Tautkan ulang WhatsApp bot +${nomor}`);
+    try { res.json(await bot.tautkanUlang(nomor, mode)); } catch (err) { res.status(502).json({ error: err.message }); }
   });
   app.post('/api/status/perbaiki-sesi', admin, async (req, res) => {
     const nomor = String(req.body?.nomor || '').replace(/\D/g, '').replace(/^0/, '62');

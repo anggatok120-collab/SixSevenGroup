@@ -913,13 +913,17 @@ document.addEventListener('click', async (e) => {
       const nomor = (S.status?.nomor || S.status?.tautan?.nomor || '');
       return bukaModal({
         eyebrow: 'Status bot', title: 'Tautkan ulang WhatsApp bot',
-        body: `<p class="muted" style="margin:0">Sesi WhatsApp bot sekarang diputus dan dicadangkan (tidak dihapus), lalu bot meminta <b>kode tautan 8 huruf</b>. Selama belum ditautkan, bot tidak mengirim dan membalas pesan.</p>
-          <label class="field"><span>Nomor WhatsApp bot</span><input type="tel" name="nomor" required inputmode="numeric" placeholder="62812…" value="${esc(nomor)}"></label>`,
-        foot: '<button type="button" class="btn btn-secondary" data-close>Batal</button><button class="btn btn-primary" id="mSubmit"><i class="ph ph-link"></i>Putus &amp; minta kode</button>',
+        body: `<p class="muted" style="margin:0">Sesi WhatsApp bot sekarang diputus dan dicadangkan (tidak dihapus), lalu bot ditautkan lagi. Selama belum ditautkan, bot tidak mengirim dan membalas pesan.</p>
+          <fieldset class="field cara-tautan"><span>Cara menautkan</span>
+            <label class="inline-field"><input type="radio" name="mode" value="qr" checked> <span><b>Scan QR</b>: QR tampil di halaman ini, scan dari HP nomor bot (buka web ini di laptop/HP lain)</span></label>
+            <label class="inline-field"><input type="radio" name="mode" value="kode"> <span><b>Kode 8 huruf</b>: diketik di HP nomor bot (kalau web dibuka di HP yang sama)</span></label></fieldset>
+          <label class="field" id="tautNomor" hidden><span>Nomor WhatsApp bot</span><input type="tel" name="nomor" inputmode="numeric" placeholder="62812…" value="${esc(nomor)}"></label>`,
+        foot: '<button type="button" class="btn btn-secondary" data-close>Batal</button><button class="btn btn-primary" id="mSubmit"><i class="ph ph-link"></i>Putus &amp; mulai tautkan</button>',
+        onOpen: () => { for (const r of $$('#modal [name=mode]')) r.onchange = () => { const kode = $('#modal [name=mode]:checked').value === 'kode'; $('#tautNomor').hidden = !kode; $('#modal [name=nomor]').required = kode; }; },
         onSubmit: async (fd) => {
-          $('#mSubmit').innerHTML = '<i class="ph ph-spinner"></i>Meminta kode…';
-          const t = await api('/api/status/tautkan', { method: 'POST', body: { nomor: fd.get('nomor') } });
-          $('#modal').close(); S.status = { ...(S.status || {}), wa: false, tautan: t }; viewStatus(); $('.tautan-card')?.scrollIntoView({ block: 'start' }); toast('Kode tautan dibuat. Masukkan di HP nomor bot.');
+          $('#mSubmit').innerHTML = '<i class="ph ph-spinner"></i>Menyiapkan…';
+          const t = await api('/api/status/tautkan', { method: 'POST', body: { nomor: fd.get('nomor'), mode: fd.get('mode') } });
+          $('#modal').close(); S.status = { ...(S.status || {}), wa: false, tautan: t }; viewStatus(); $('.tautan-card')?.scrollIntoView({ block: 'start' }); toast(t.svg ? 'QR siap. Scan dari HP nomor bot.' : 'Kode tautan dibuat. Masukkan di HP nomor bot.');
           // Pantau sampai tersambung (maks. 5 menit).
           const mulai = Date.now();
           const pantau = setInterval(async () => {

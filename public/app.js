@@ -940,7 +940,11 @@ function viewStatus() {
 // Kode tautan WhatsApp (tautkan ulang bot lewat web).
 function tautanIsi(s) {
   const t = s.tautan;
-  if (!t) return `<div class="card-head"><h2><i class="ph ph-link-break"></i>Bot ter-logout dari WhatsApp</h2></div><p class="muted" style="margin:0">Bot tidak bisa mengirim atau membalas pesan sampai ditautkan ulang.</p><div><button class="btn btn-primary btn-sm" data-tautkan><i class="ph ph-link"></i>Minta kode tautan</button></div>`;
+  if (!t) return `<div class="card-head"><h2><i class="ph ph-link-break"></i>Bot ter-logout dari WhatsApp</h2></div><p class="muted" style="margin:0">Bot tidak bisa mengirim atau membalas pesan sampai ditautkan ulang.</p><div><button class="btn btn-primary btn-sm" data-tautkan><i class="ph ph-link"></i>Tautkan ulang (QR atau kode)</button></div>`;
+  if (t.svg) return `<div class="card-head"><h2><i class="ph ph-qr-code"></i>Scan QR WhatsApp</h2><button class="btn btn-secondary btn-sm" data-reload-status><i class="ph ph-arrows-clockwise"></i>Muat ulang</button></div>
+    <div class="qr-tautan">${t.svg}</div>
+    <ol class="tautan-langkah"><li>Buka WhatsApp di <b>HP nomor bot</b>.</li><li><b>Perangkat tertaut</b> → <b>Tautkan perangkat</b>, lalu arahkan kamera ke QR di atas.</li><li>QR diperbarui otomatis tiap beberapa menit (terakhir ${fxLaluAman(t.at)}). Kalau gagal, tunggu QR berganti lalu scan lagi.</li></ol>
+    <div><button class="btn btn-secondary btn-sm" data-tautkan><i class="ph ph-arrows-clockwise"></i>Ganti cara / mulai lagi</button></div>`;
   return `<div class="card-head"><h2><i class="ph ph-link"></i>Kode tautan WhatsApp</h2><button class="btn btn-secondary btn-sm" data-reload-status><i class="ph ph-arrows-clockwise"></i>Muat ulang</button></div>
     <div class="kode-tautan" aria-label="Kode tautan">${esc(t.kode.replace(/(.{4})(.{4})/, '$1-$2'))}</div>
     <ol class="tautan-langkah"><li>Buka WhatsApp di HP nomor bot <b>+${esc(t.nomor)}</b>.</li><li><b>Perangkat tertaut</b> → <b>Tautkan perangkat</b> → <b>Tautkan dengan nomor telepon saja</b>.</li><li>Masukkan kode di atas (dibuat ${fxLaluAman(t.at)}). Kode tetap sama sampai berhasil; pastikan yang diketik sama persis dengan yang tampil di sini. Kalau tetap ditolak, tekan <b>Minta kode baru</b>.</li></ol>

@@ -1264,3 +1264,8 @@ input[type="date"], input[type="time"], input[type="datetime-local"] { font-fami
 .tautan-langkah { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: var(--text-body-sm); color: var(--color-text-muted); }
 .tautan-langkah b { color: var(--color-text); }
 .tautan-card { scroll-margin-top: 84px; }
+
+.qr-tautan { display: grid; place-items: center; padding: var(--space-3); border-radius: var(--radius-control); background: #fff; width: min(320px, 100%); margin: 0 auto; }
+.qr-tautan svg { width: 100%; height: auto; display: block; }
+.cara-tautan { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; }
+.cara-tautan .inline-field { align-items: flex-start; line-height: 1.45; }
