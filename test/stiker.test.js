@@ -13,7 +13,7 @@ test('video bersuara → stiker animasi ≤ 500 KB utuh (tidak dipotong) + suara
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'stk-'));
   const ff = (...a) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...a]);
   ff('-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '10', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', path.join(d, 'a.mp4'));
-  ff('-f', 'lavfi', '-i', 'testsrc2=size=360x640:rate=30', '-t', '3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', path.join(d, 'b.mp4'));
+  ff('-f', 'lavfi', '-i', 'testsrc2=size=360x640:rate=30', '-t', '3.37', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', path.join(d, 'b.mp4')); // durasi pecahan seperti video asli HP
   ff('-f', 'lavfi', '-i', 'testsrc2=size=300x200', '-frames:v', '1', path.join(d, 'c.png'));
   const a = await buatStiker(path.join(d, 'a.mp4'));
   assert.equal(a.webp.subarray(8, 12).toString(), 'WEBP');
