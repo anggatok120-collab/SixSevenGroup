@@ -100,6 +100,7 @@ sudo certbot --nginx -d kuliah.domainmu.com
 | Info mata kuliah / materi | `/matkul kalkulus`, `/materi kalkulus` |
 | Tandai sudah kumpul (pribadi) | `/kumpul 3`, atau balas pesan pengingat tugas dengan `udah` |
 | Tugas praktikum | `/praktikum`, `/kumpul P3` |
+| Buat stiker (semua anggota) | kirim video/foto dengan caption `/stiker`, atau balas video/foto dengan `/stiker`. Video: 8 detik pertama jadi stiker animasi, suaranya menyusul sebagai voice note. Maks. 5 per orang per jam |
 | Grup tujuan (admin, ketik di grupnya) | `/pakaigrup` (hanya grup ini), `/tambahgrup` (tambah grup ini; pesan bot dikirim ke semua grup tujuan sekaligus), `/hapusgrup` |
 | Pesan bot tertahan "Menunggu pesan ini" | `/perbaikisesi` (kirim ke bot dari HP yang bermasalah) |
 

@@ -1,0 +1,79 @@
+// /stiker: video/foto → stiker WhatsApp (WebP 512×512) + suara video sebagai voice note.
+// shortcut: stiker dan suara dikirim sebagai 2 pesan karena format stiker bersuara WhatsApp (Nov 2026)
+// belum didukung Baileys; ganti ke satu pesan begitu Baileys menambah field audio di StickerMessage.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFile } = require('child_process');
+
+const DETIK = 8;                 // durasi maksimum stiker animasi
+const MAKS_STIKER = 500 * 1024;  // batas ukuran stiker animasi WhatsApp
+const MAKS_MASUK = 25 * 1024 * 1024; // video/foto yang mau diproses
+// Percobaan dari kualitas terbaik ke terkecil sampai ukuran stiker muat.
+const TAHAP = [{ fps: 12, q: 50, sisi: 512 }, { fps: 10, q: 35, sisi: 512 }, { fps: 8, q: 25, sisi: 384 }, { fps: 6, q: 15, sisi: 320 }];
+
+const ffmpeg = (args, timeout = 60000) => new Promise((resolve, reject) => {
+  execFile('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { timeout, maxBuffer: 4 * 1024 * 1024 }, (err, _out, stderr) => {
+    if (err) reject(new Error(err.code === 'ENOENT' ? 'ffmpeg belum terpasang di server' : (stderr || err.message).trim().split('\n').pop()));
+    else resolve();
+  });
+});
+
+// Kotak 512×512 transparan, isi diperkecil tanpa dipotong (rasio tetap).
+const kotak = (sisi) => `scale=${sisi}:${sisi}:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=rgba`;
+
+/**
+ * Buat stiker dari file video/foto. Hasil: { webp: Buffer, ogg: Buffer|null, animasi: boolean }.
+ * ogg null kalau video tidak punya suara (atau input berupa foto).
+ */
+async function buatStiker(file, { video = true } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stiker-'));
+  try {
+    const webp = path.join(dir, 'out.webp');
+    let hasil = null;
+    if (!video) {
+      await ffmpeg(['-i', file, '-vf', kotak(512), '-frames:v', '1', '-c:v', 'libwebp', '-q:v', '80', webp]);
+      hasil = fs.readFileSync(webp);
+    } else {
+      for (const t of TAHAP) {
+        await ffmpeg(['-t', String(DETIK), '-i', file, '-vf', `fps=${t.fps},${kotak(t.sisi)}`, '-an', '-c:v', 'libwebp_anim',
+          '-loop', '0', '-q:v', String(t.q), '-compression_level', '3', webp]); // level 6 ±15× lebih lambat, ukuran hampir sama
+        hasil = fs.readFileSync(webp);
+        if (hasil.length <= MAKS_STIKER) break;
+      }
+      if (hasil.length > MAKS_STIKER) throw new Error('video terlalu rumit untuk dijadikan stiker, coba video yang lebih pendek atau lebih sederhana');
+    }
+    let ogg = null;
+    if (video) {
+      const out = path.join(dir, 'suara.ogg');
+      // Tanpa stream audio, ffmpeg gagal dengan "does not contain any stream" → video bisu, tidak ada voice note.
+      try { await ffmpeg(['-t', String(DETIK), '-i', file, '-vn', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '48k', out]); ogg = fs.readFileSync(out); }
+      catch { ogg = null; }
+      if (ogg && ogg.length < 1000) ogg = null; // sisa header saja: tidak ada suara
+    }
+    return { webp: hasil, ogg, animasi: video };
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+/** Batas pemakaian per orang: maks `n` stiker per jam. */
+function pembatas(n = 5, jendela = 3600000) {
+  const riwayat = new Map();
+  return (siapa, now = Date.now()) => {
+    const t = (riwayat.get(siapa) || []).filter((x) => now - x < jendela);
+    if (t.length >= n) { riwayat.set(siapa, t); return Math.ceil((jendela - (now - t[0])) / 60000); } // menit sampai bisa lagi
+    t.push(now); riwayat.set(siapa, t); return 0;
+  };
+}
+
+/** Ambil media (video/foto/GIF) dari pesan itu sendiri atau dari pesan yang dibalas. */
+function cariMedia(message) {
+  const ctx = message?.extendedTextMessage?.contextInfo || message?.videoMessage?.contextInfo || message?.imageMessage?.contextInfo;
+  for (const [msg, dariBalasan] of [[message, false], [ctx?.quotedMessage, true]]) {
+    if (!msg) continue;
+    if (msg.videoMessage) return { jenis: 'videoMessage', isi: msg.videoMessage, video: true, dariBalasan, ctx };
+    if (msg.imageMessage) return { jenis: 'imageMessage', isi: msg.imageMessage, video: false, dariBalasan, ctx };
+  }
+  return null;
+}
+
+module.exports = { buatStiker, pembatas, cariMedia, DETIK, MAKS_MASUK };
