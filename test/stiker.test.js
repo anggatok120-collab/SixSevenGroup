@@ -23,11 +23,15 @@ test('video bersuara → stiker animasi 512×512 utuh (tidak dipotong) + suara <
   assert.deepEqual([a.webp.readUIntLE(24, 3) + 1, a.webp.readUIntLE(27, 3) + 1], [512, 512]);
   assert.equal(a.ogg.subarray(0, 4).toString(), 'OggS');
   assert.ok(a.ogg.includes(Buffer.from('OpusHead')));
-  // gambar video utuh 10 detik; suara stiker < 5 detik (batas WhatsApp untuk stiker dari video)
-  assert.deepEqual([a.detikVideo, a.detikSuara, a.suaraTerpotong], [10, 5, true]);
+  // gambar video utuh 10 detik; suara default 9,9 detik (< 10 dtk walau Opus menambah padding)
+  assert.deepEqual([a.detikVideo, a.detikSuara, a.suaraTerpotong], [10, 10, false]);
   fs.writeFileSync(path.join(d, 's.ogg'), a.ogg);
   const durasiSuara = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(d, 's.ogg')]).toString());
-  assert.ok(durasiSuara < 5, `suara ${durasiSuara} dtk harus < 5`);
+  assert.ok(durasiSuara < 10, `suara ${durasiSuara} dtk harus < 10`);
+  const pendek = await buatStiker(path.join(d, 'a.mp4'), { suaraDetik: 3 }); // durasi dari pengaturan admin
+  fs.writeFileSync(path.join(d, 's3.ogg'), pendek.ogg);
+  const d3 = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(d, 's3.ogg')]).toString());
+  assert.ok(d3 > 2.9 && d3 < 3.1, `suara ${d3} dtk`); assert.equal(pendek.suaraTerpotong, true);
   const b = await buatStiker(path.join(d, 'b.mp4'));
   assert.equal(b.ogg, null);
   const c = await buatStiker(path.join(d, 'c.png'), { video: false });
@@ -62,4 +66,13 @@ test('antrean stiker: satu per satu, urutan terjaga', async () => {
   await a; await assert.rejects(b); await c;
   assert.deepEqual(urut, ['a', 'b', 'c']); // gagal di tengah tidak menghentikan antrean
   assert.equal(jumlahAntre(), 0);
+});
+
+test('pengaturan durasi suara stiker: default 9,9, rentang 1–60', () => {
+  const { suaraDetikDari } = require('../src/stiker');
+  const isi = (v) => ({ getSetting: () => v });
+  assert.equal(suaraDetikDari(isi(undefined)), 9.9);
+  assert.equal(suaraDetikDari(isi({ suaraDetik: 4.9 })), 4.9);
+  assert.equal(suaraDetikDari(isi({ suaraDetik: 0 })), 9.9);
+  assert.equal(suaraDetikDari(isi({ suaraDetik: 61 })), 9.9);
 });

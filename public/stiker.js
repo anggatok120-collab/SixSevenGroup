@@ -2,7 +2,11 @@
    Dimuat setelah app.js, fitur.js, dan praktikum.js. */
 'use strict';
 
-const ST = (S.stk ||= { hasil: null, proses: false, nama: '', err: '' });
+const ST = (S.stk ||= { hasil: null, proses: false, nama: '', err: '', suaraDetik: null });
+const stDetik = (v) => String(v).replace('.', ',');
+async function stMuatPengaturan() {
+  try { ST.suaraDetik = (await api('/api/stiker/pengaturan')).suaraDetik; if (S.view === 'stiker') viewStiker(); } catch { /* pakai tampilan tanpa angka */ }
+}
 const stDataUrl = (b64, mime) => `data:${mime};base64,${b64}`;
 
 function viewStiker() {
@@ -10,8 +14,13 @@ function viewStiker() {
   const info = `<ul class="stk-info">
       <li><i class="ph ph-film-strip"></i><span>Gambar video dipakai <b>utuh</b>: tidak dipotong, tidak di-crop, resolusi penuh 512×512 (sisi kosong jadi transparan).</span></li>
       <li><i class="ph ph-speaker-high"></i><span>Suara video <b>menempel di stiker</b>. Penerima mengetuk ikon speaker untuk memutar.</span></li>
-      <li><i class="ph ph-info"></i><span>Suara stiker: <b>5 detik pertama</b>. Ini batas WhatsApp untuk stiker dari video; lebih panjang dari itu WhatsApp menolak memutarnya.</span></li>
-    </ul>`;
+    </ul>
+    <form class="stk-atur" id="stkAtur">
+      <label class="field"><span>Durasi suara stiker</span>
+        <span class="stk-atur-baris"><input type="number" name="suaraDetik" min="1" max="60" step="0.1" required value="${ST.suaraDetik ?? ''}" placeholder="9,9" aria-describedby="stkAturKet"> detik
+          <button class="btn btn-secondary btn-sm"><i class="ph ph-floppy-disk"></i>Simpan</button></span></label>
+      <small class="muted" id="stkAturKet">Suara diambil dari awal video sepanjang ini. Batasnya ditentukan WhatsApp: kalau penerima melihat "Tidak bisa memutar suara stiker", turunkan (mis. 4,9). Pakai angka sedikit di bawah batas (9,9 bukan 10) karena format suara menambah beberapa milidetik. Berlaku juga untuk /stiker di WhatsApp.</small>
+    </form>`;
   const unggah = `<div class="card"><div class="card-head"><h2><i class="ph ph-upload-simple"></i>Pilih video atau foto</h2></div>
       <label class="stk-drop ${ST.proses ? 'sibuk' : ''}" id="stkDrop">
         <input type="file" id="stkFile" accept="video/*,image/*" ${ST.proses ? 'disabled' : ''} hidden>
@@ -25,7 +34,7 @@ function viewStiker() {
       <div class="stk-pratinjau"><img src="${stDataUrl(h.webp, 'image/webp')}" alt="Pratinjau stiker" width="256" height="256"></div>
       <dl class="detail-list stk-meta">
         <div><dt>Jenis</dt><dd>${h.animasi ? `Stiker bergerak · ${h.detikVideo} detik` : 'Stiker gambar'}</dd></div>
-        <div><dt>Suara</dt><dd>${h.ogg ? `${h.detikSuara} detik, menempel di stiker${h.suaraTerpotong ? ' (5 detik pertama: batas WhatsApp)' : ''}` : 'Tidak ada suara'}</dd></div>
+        <div><dt>Suara</dt><dd>${h.ogg ? `${h.detikSuara} detik, menempel di stiker${h.suaraTerpotong ? ` (${stDetik(ST.suaraDetik ?? h.detikSuara)} detik pertama dari video)` : ''}` : 'Tidak ada suara'}</dd></div>
       </dl>
       ${h.ogg ? `<audio controls preload="none" src="${stDataUrl(h.ogg, 'audio/ogg')}" class="stk-audio"></audio>` : ''}
       <div class="stk-aksi">
@@ -37,6 +46,12 @@ function viewStiker() {
     : `<div class="card">${empty('confetti', 'Belum ada stiker', 'Pilih video atau foto di samping. Hasilnya muncul di sini untuk dicek dulu sebelum dikirim.')}</div>`;
   $('#content').innerHTML = `${pageHead('sticker', 'Buat stiker', 'Ubah video atau foto jadi stiker WhatsApp bersuara, cek hasilnya, lalu kirim ke grup atau ke nomor sendiri. Anggota juga bisa lewat WA dengan /stiker.')}
     <div class="split">${unggah}${hasil}</div>`;
+  if (ST.suaraDetik == null) stMuatPengaturan();
+  $('#stkAtur').onsubmit = async (e) => {
+    e.preventDefault();
+    try { ST.suaraDetik = (await api('/api/stiker/pengaturan', { method: 'PUT', body: { suaraDetik: Number(e.target.suaraDetik.value) } })).suaraDetik; toast(`Suara stiker sekarang ${stDetik(ST.suaraDetik)} detik.`); }
+    catch (err) { toast(err.message, 'error'); }
+  };
   const inp = $('#stkFile'); const drop = $('#stkDrop');
   if (inp) inp.onchange = () => inp.files[0] && stUnggah(inp.files[0]);
   if (drop && !ST.proses) {

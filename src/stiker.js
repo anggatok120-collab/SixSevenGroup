@@ -6,11 +6,16 @@ const path = require('path');
 const { execFile } = require('child_process');
 
 // Gambar video TIDAK dipotong dan TIDAK di-crop: seluruh durasi dipakai, diperkecil ke 512×512 dengan latar transparan.
-// Suara stiker dibatasi WhatsApp sendiri: stiker dari video maks. 5 detik (lebih panjang → "Tidak bisa memutar suara stiker").
+// Suara stiker dibatasi WhatsApp (dari server, 1–60 dtk; suara 10,0065 dtk pernah ditolak). Durasinya bisa diatur admin di web.
 const MAKS_STIKER = 1000 * 1024;         // stiker yang dikirim di chat (bukan paket stiker 500 KB)
 const MAKS_MASUK = 100 * 1024 * 1024;    // batas video WhatsApp biasa; menjaga VPS
 const DETIK = 30;                        // dipakai kalau durasi tidak terbaca
-const SUARA_DETIK = 4.9;                 // < 5 dtk: Opus menambah padding beberapa ms, jangan sampai lewat batas
+const SUARA_DETIK = 9.9;                 // default; < 10 dtk karena Opus menambah padding beberapa ms
+/** Durasi suara stiker dari pengaturan admin (1–60 dtk, rentang yang diterima WhatsApp). */
+function suaraDetikDari(db) {
+  const v = Number(db?.getSetting?.('stiker')?.suaraDetik);
+  return v >= 1 && v <= 60 ? v : SUARA_DETIK;
+}
 const FPS_MAKS = 15;
 // Resolusi tetap 512; yang diturunkan dulu kualitas & jumlah frame. Video panjang → fps lebih rendah (tetap utuh).
 const TAHAP = [{ frame: 225, q: 55 }, { frame: 180, q: 50 }, { frame: 150, q: 45 }, { frame: 120, q: 40 }, { frame: 100, q: 35 },
@@ -39,7 +44,7 @@ const kotak = (sisi = 512) => `scale=${sisi}:${sisi}:force_original_aspect_ratio
  * Buat stiker dari file video/foto. Hasil: { webp: Buffer, ogg: Buffer|null, animasi: boolean }.
  * ogg null kalau video tidak punya suara (atau input berupa foto).
  */
-async function buatStiker(file, { video = true } = {}) {
+async function buatStiker(file, { video = true, suaraDetik = SUARA_DETIK } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stiker-'));
   const panjang = video ? (await durasiAsli(file)) || DETIK : 0;
   const waktu = Math.round(120000 + panjang * 3000); // video panjang butuh waktu lebih lama
@@ -67,9 +72,9 @@ async function buatStiker(file, { video = true } = {}) {
     if (video) {
       const out = path.join(dir, 'suara.ogg');
       // Tanpa stream audio, ffmpeg gagal dengan "does not contain any stream" → video bisu, tidak ada voice note.
-      try { await ffmpeg(['-t', String(SUARA_DETIK), '-i', file, '-vn', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '64000', out], waktu); ogg = fs.readFileSync(out); }
+      try { await ffmpeg(['-t', String(suaraDetik), '-i', file, '-vn', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '64000', out], waktu); ogg = fs.readFileSync(out); }
       catch { ogg = null; }
-      suaraTerpotong = !!ogg && panjang > 5;
+      suaraTerpotong = !!ogg && panjang > suaraDetik + 0.1;
       if (ogg && ogg.length < 1000) ogg = null; // sisa header saja: tidak ada suara
       if (ogg) detikSuara = await durasi(out);
     }
@@ -110,4 +115,4 @@ function cariMedia(message) {
   return null;
 }
 
-module.exports = { buatStiker, antre, jumlahAntre, pembatas, cariMedia, DETIK, MAKS_MASUK, MAKS_STIKER, SUARA_DETIK };
+module.exports = { buatStiker, antre, jumlahAntre, pembatas, cariMedia, suaraDetikDari, DETIK, MAKS_MASUK, MAKS_STIKER, SUARA_DETIK };
