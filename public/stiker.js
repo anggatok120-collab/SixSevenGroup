@@ -8,9 +8,9 @@ const stDataUrl = (b64, mime) => `data:${mime};base64,${b64}`;
 function viewStiker() {
   const h = ST.hasil;
   const info = `<ul class="stk-info">
-      <li><i class="ph ph-film-strip"></i><span>Video dipakai <b>utuh</b>: tidak dipotong, tidak di-crop (sisi kosong jadi transparan).</span></li>
+      <li><i class="ph ph-film-strip"></i><span>Gambar video dipakai <b>utuh</b>: tidak dipotong, tidak di-crop, resolusi penuh 512×512 (sisi kosong jadi transparan).</span></li>
       <li><i class="ph ph-speaker-high"></i><span>Suara video <b>menempel di stiker</b>. Penerima mengetuk ikon speaker untuk memutar.</span></li>
-      <li><i class="ph ph-info"></i><span>Video panjang tetap utuh, gerakannya dibuat lebih hemat supaya muat di batas stiker WhatsApp (500 KB).</span></li>
+      <li><i class="ph ph-info"></i><span>Suara stiker: <b>5 detik pertama</b>. Ini batas WhatsApp untuk stiker dari video; lebih panjang dari itu WhatsApp menolak memutarnya.</span></li>
     </ul>`;
   const unggah = `<div class="card"><div class="card-head"><h2><i class="ph ph-upload-simple"></i>Pilih video atau foto</h2></div>
       <label class="stk-drop ${ST.proses ? 'sibuk' : ''}" id="stkDrop">
@@ -25,7 +25,7 @@ function viewStiker() {
       <div class="stk-pratinjau"><img src="${stDataUrl(h.webp, 'image/webp')}" alt="Pratinjau stiker" width="256" height="256"></div>
       <dl class="detail-list stk-meta">
         <div><dt>Jenis</dt><dd>${h.animasi ? `Stiker bergerak · ${h.detikVideo} detik` : 'Stiker gambar'}</dd></div>
-        <div><dt>Suara</dt><dd>${h.ogg ? `${h.detikSuara} detik, menempel di stiker${h.suaraTerpotong ? ' (dipotong: batas suara stiker WhatsApp 1 MB)' : ''}` : 'Tidak ada suara'}</dd></div>
+        <div><dt>Suara</dt><dd>${h.ogg ? `${h.detikSuara} detik, menempel di stiker${h.suaraTerpotong ? ' (5 detik pertama: batas WhatsApp)' : ''}` : 'Tidak ada suara'}</dd></div>
       </dl>
       ${h.ogg ? `<audio controls preload="none" src="${stDataUrl(h.ogg, 'audio/ogg')}" class="stk-audio"></audio>` : ''}
       <div class="stk-aksi">

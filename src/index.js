@@ -209,7 +209,7 @@ async function prosesStiker(m) {
   const balas = (text) => sock.sendMessage(ke, { text }, { quoted: m });
   const reaksi = (text) => sock.sendMessage(m.key.remoteJid, { react: { text, key: m.key } }).catch(() => {}); // pengingat proses di pesan pengirim
   const media = cariMedia(m.message);
-  if (!media) return balas('🎞️ *Buat stiker*\nKirim video/foto dengan caption */stiker*, atau balas video/foto dengan */stiker*.\n\nVideo dipakai utuh (tidak dipotong, tidak di-crop) dan suaranya ikut di stiker: ketuk ikon speaker untuk memutar.');
+  if (!media) return balas('🎞️ *Buat stiker*\nKirim video/foto dengan caption */stiker*, atau balas video/foto dengan */stiker*.\n\nGambar video dipakai utuh (tidak dipotong, tidak di-crop). Suaranya ikut di stiker: 5 detik pertama, batas WhatsApp untuk stiker dari video. Ketuk ikon speaker untuk memutar.');
   if (Number(media.isi.fileLength || 0) > MAKS_MASUK) return balas('❌ File terlalu besar (maks. 100 MB, batas video WhatsApp).');
   const siapa = nomorPengirim(m.key)[0] || m.key.participant || m.key.remoteJid;
   const tunggu = batasStiker(siapa);
@@ -228,7 +228,6 @@ async function prosesStiker(m) {
       if (media.video && Number(media.isi.seconds || 0) > 30) await reaksi('🎬'); // video panjang: tanda masih diproses
       const r = await buatStiker(file, { video: media.video });
       r.menempel = await kirimHasilStiker(ke, r, m);
-      if (r.suaraTerpotong) await balas(`ℹ️ Suaranya dipotong di ${r.detikSuara} detik: batas ukuran suara stiker WhatsApp 1 MB.`).catch(() => {});
       catatStiker('terkirim', r, diGrupJid(m.key.remoteJid) ? 'grup' : 'pribadi');
       log.info({ animasi: r.animasi, suara: !!r.ogg, menempel: r.menempel, kb: Math.round(r.webp.length / 1024) }, 'stiker dibuat');
     } finally { fs.rmSync(file, { force: true }); }

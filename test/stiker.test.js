@@ -4,12 +4,12 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { buatStiker, pembatas, cariMedia } = require('../src/stiker');
+const { buatStiker, pembatas, cariMedia, MAKS_STIKER } = require('../src/stiker');
 
 // Dilewati kalau ffmpeg (dengan encoder WebP animasi & Opus) tidak ada di mesin tes.
 const adaFfmpeg = (() => { try { const e = execFileSync('ffmpeg', ['-hide_banner', '-encoders']).toString(); return e.includes('libwebp_anim') && e.includes('libopus'); } catch { return false; } })();
 
-test('video bersuara → stiker animasi ≤ 500 KB utuh (tidak dipotong) + suara utuh; video bisu tanpa suara; foto → stiker', { skip: !adaFfmpeg && 'ffmpeg tidak ada' }, async () => {
+test('video bersuara → stiker animasi 512×512 utuh (tidak dipotong) + suara < 5 dtk; video bisu tanpa suara; foto → stiker', { skip: !adaFfmpeg && 'ffmpeg tidak ada' }, async () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'stk-'));
   const ff = (...a) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...a]);
   ff('-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '10', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', path.join(d, 'a.mp4'));
@@ -18,10 +18,16 @@ test('video bersuara → stiker animasi ≤ 500 KB utuh (tidak dipotong) + suara
   const a = await buatStiker(path.join(d, 'a.mp4'));
   assert.equal(a.webp.subarray(8, 12).toString(), 'WEBP');
   assert.ok(a.webp.includes(Buffer.from('ANIM')), 'harus WebP animasi');
-  assert.ok(a.webp.length <= 500 * 1024);
+  assert.ok(a.webp.length <= MAKS_STIKER);
+  // kanvas VP8X selalu 512×512 (resolusi penuh, tidak diperkecil)
+  assert.deepEqual([a.webp.readUIntLE(24, 3) + 1, a.webp.readUIntLE(27, 3) + 1], [512, 512]);
   assert.equal(a.ogg.subarray(0, 4).toString(), 'OggS');
   assert.ok(a.ogg.includes(Buffer.from('OpusHead')));
-  assert.deepEqual([a.detikVideo, a.detikSuara, a.suaraTerpotong], [10, 10, false]); // video 10 detik: utuh, tidak dipotong
+  // gambar video utuh 10 detik; suara stiker < 5 detik (batas WhatsApp untuk stiker dari video)
+  assert.deepEqual([a.detikVideo, a.detikSuara, a.suaraTerpotong], [10, 5, true]);
+  fs.writeFileSync(path.join(d, 's.ogg'), a.ogg);
+  const durasiSuara = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(d, 's.ogg')]).toString());
+  assert.ok(durasiSuara < 5, `suara ${durasiSuara} dtk harus < 5`);
   const b = await buatStiker(path.join(d, 'b.mp4'));
   assert.equal(b.ogg, null);
   const c = await buatStiker(path.join(d, 'c.png'), { video: false });
@@ -44,13 +50,6 @@ test('cariMedia: video/foto dari pesan sendiri atau dari pesan yang dibalas', ()
   assert.deepEqual([balas.jenis, balas.dariBalasan, balas.ctx.stanzaId], ['videoMessage', true, 'X1']);
   assert.equal(cariMedia({ conversation: '/stiker' }), null);
   assert.equal(cariMedia({ extendedTextMessage: { text: '/stiker', contextInfo: { quotedMessage: { conversation: 'halo' } } } }), null);
-});
-
-test('bitrate suara menyesuaikan durasi supaya seluruh suara muat ≤ 1 MB (batas WhatsApp)', () => {
-  const { bitrateSuara, MAKS_AUDIO } = require('../src/stiker');
-  assert.equal(bitrateSuara(10), 48000);              // pendek: kualitas penuh
-  for (const d of [60, 180, 600]) assert.ok((bitrateSuara(d) * d) / 8 <= MAKS_AUDIO, `${d} dtk muat`);
-  assert.equal(bitrateSuara(3600), 6000);             // sangat panjang: batas bawah Opus
 });
 
 test('antrean stiker: satu per satu, urutan terjaga', async () => {
