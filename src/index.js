@@ -4,7 +4,7 @@ const fs = require('fs');
 const pino = require('pino');
 const qrcode = require('qrcode-terminal');
 const {
-  default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, proto, getAggregateVotesInPollMessage, makeCacheableSignalKeyStore, Browsers, fetchLatestWaWebVersion,
+  default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, proto, getAggregateVotesInPollMessage, makeCacheableSignalKeyStore, Browsers, fetchLatestWaWebVersion, downloadMediaMessage,
 } = require('@whiskeysockets/baileys');
 
 const { openDb } = require('./db');
@@ -20,6 +20,8 @@ const { ymd } = require('./jadwal');
 const { buatLaporan } = require('./laporan');
 const { qrSvg } = require('./qrsvg');
 const { sudahTertaut, sesiRusak } = require('./sesi');
+const { buatStiker, pembatas, cariMedia, DETIK, MAKS_MASUK } = require('./stiker');
+const os = require('os');
 const { grupTujuan, simpanGrup, kirimKeSemua, gabungHasilPolling } = require('./grup');
 const { parseLocal } = require('./time');
 
@@ -63,6 +65,7 @@ let grupNama = {}; // jid -> nama grup
 const textOf = (m) => m.message?.conversation
   || m.message?.extendedTextMessage?.text
   || m.message?.imageMessage?.caption
+  || m.message?.videoMessage?.caption
   || '';
 
 const digits = (jid = '') => jid.split('@')[0].split(':')[0];
@@ -177,6 +180,38 @@ async function resetSesi(users) {
   return ids.length;
 }
 const PERBAIKI_SESI = /^\s*[/!.](perbaikisesi|resetsesi|perbaiki)\s*$/i;
+
+// ---- /stiker: video/foto → stiker + suara video sebagai voice note (semua anggota, grup & pribadi) ----
+const PERINTAH_STIKER = /^\s*[/!.](stiker|sticker|stik)\b/i;
+const batasStiker = pembatas(5); // 5 stiker per orang per jam
+let antreStiker = Promise.resolve(); // diproses satu per satu supaya VPS tidak berat
+async function prosesStiker(m) {
+  const ke = tujuanBalas(m.key);
+  const balas = (text) => sock.sendMessage(ke, { text }, { quoted: m });
+  const media = cariMedia(m.message);
+  if (!media) return balas(`🎞️ *Buat stiker*\nKirim video/foto dengan caption */stiker*, atau balas video/foto dengan */stiker*.\n\nVideo diambil ${DETIK} detik pertama, suaranya dikirim sebagai voice note.`);
+  if (Number(media.isi.fileLength || 0) > MAKS_MASUK) return balas('❌ File terlalu besar (maks. 25 MB). Kirim video yang lebih pendek.');
+  const siapa = nomorPengirim(m.key)[0] || m.key.participant || m.key.remoteJid;
+  const tunggu = batasStiker(siapa);
+  if (tunggu) return balas(`⏳ Batas 5 stiker per jam. Coba lagi ${tunggu} menit lagi.`);
+  const kerja = antreStiker.then(async () => {
+    const pesan = media.dariBalasan
+      ? { key: { remoteJid: m.key.remoteJid, id: media.ctx.stanzaId, participant: media.ctx.participant, fromMe: false }, message: { [media.jenis]: media.isi } }
+      : m;
+    const buf = await downloadMediaMessage(pesan, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage });
+    const file = path.join(os.tmpdir(), `stiker-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    fs.writeFileSync(file, buf);
+    try {
+      const r = await buatStiker(file, { video: media.video });
+      await sock.sendMessage(ke, { sticker: r.webp, isAnimated: r.animasi, width: 512, height: 512 }, { quoted: m }); // tanpa isAnimated, WA menampilkan frame pertama saja
+      if (r.ogg) await sock.sendMessage(ke, { audio: r.ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true });
+      log.info({ animasi: r.animasi, suara: !!r.ogg, kb: Math.round(r.webp.length / 1024) }, 'stiker dibuat');
+    } finally { fs.rmSync(file, { force: true }); }
+  });
+  antreStiker = kerja.catch(() => {});
+  try { await kerja; }
+  catch (err) { log.warn({ err }, 'gagal membuat stiker'); await balas(`❌ Gagal membuat stiker: ${err.message}`).catch(() => {}); }
+}
 
 // Hitungan percobaan kirim ulang per pesan (supaya tidak berulang tanpa batas).
 const retryCache = (() => { const m = new Map(); return { get: (k) => m.get(k), set: (k, v) => { if (m.size > 5000) m.clear(); m.set(k, v); }, del: (k) => m.delete(k), flushAll: () => m.clear() }; })();
@@ -412,6 +447,8 @@ async function start() {
         } catch (err) { log.error({ err }, 'gagal reset sesi'); }
         continue;
       }
+      // /stiker: diproses di belakang supaya pesan lain tetap dibalas selama stiker dibuat.
+      if (PERINTAH_STIKER.test(text)) { prosesStiker(m).catch((err) => log.error({ err }, 'stiker gagal')); continue; }
       // Balas pesan pengingat tugas dengan "udah" → tandai kumpul.
       const ctx = m.message?.extendedTextMessage?.contextInfo;
       const quoted = ctx?.quotedMessage?.conversation || ctx?.quotedMessage?.extendedTextMessage?.text || ctx?.quotedMessage?.imageMessage?.caption;

@@ -13,6 +13,9 @@ if [ "$need_node" = 1 ]; then
   apt-get install -y nodejs build-essential python3
 fi
 command -v pm2 >/dev/null 2>&1 || { echo "==> Memasang pm2"; npm install -g pm2; }
+# ffmpeg untuk /stiker (video/foto → stiker WebP + voice note Opus)
+command -v ffmpeg >/dev/null 2>&1 || { echo "==> Memasang ffmpeg"; apt-get update -qq && apt-get install -y -qq ffmpeg >/dev/null; }
+ffmpeg -hide_banner -encoders 2>/dev/null | grep libwebp_anim >/dev/null || echo "::warning::ffmpeg tanpa libwebp_anim: /stiker untuk video tidak akan jalan"
 
 echo "==> Memasang dependensi"
 npm ci --omit=dev --no-audit --no-fund
