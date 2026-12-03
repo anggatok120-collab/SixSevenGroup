@@ -15,7 +15,7 @@ const DETIK = 30;                        // dipakai kalau durasi tidak terbaca
 const TAHAP = [{ frame: 90, q: 50, sisi: 512 }, { frame: 70, q: 35, sisi: 512 }, { frame: 60, q: 30, sisi: 448 }, { frame: 45, q: 20, sisi: 384 }, { frame: 30, q: 15, sisi: 320 }];
 
 const ffmpeg = (args, timeout = 120000) => new Promise((resolve, reject) => {
-  execFile('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { timeout, maxBuffer: 4 * 1024 * 1024 }, (err, _out, stderr) => {
+  execFile('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { timeout: Math.round(timeout), maxBuffer: 4 * 1024 * 1024 }, (err, _out, stderr) => {
     if (err) reject(new Error(err.code === 'ENOENT' ? 'ffmpeg belum terpasang di server' : (stderr || err.message).trim().split('\n').pop()));
     else resolve();
   });
@@ -42,7 +42,7 @@ const kotak = (sisi) => `scale=${sisi}:${sisi}:force_original_aspect_ratio=decre
 async function buatStiker(file, { video = true } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stiker-'));
   const panjang = video ? (await durasiAsli(file)) || DETIK : 0;
-  const waktu = 120000 + panjang * 3000; // video panjang butuh waktu lebih lama
+  const waktu = Math.round(120000 + panjang * 3000); // video panjang butuh waktu lebih lama
   try {
     const webp = path.join(dir, 'out.webp');
     let hasil = null;
