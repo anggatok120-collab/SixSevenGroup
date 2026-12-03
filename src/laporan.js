@@ -34,6 +34,16 @@ function pm2List(timeout = 10000) {
   });
 }
 
+/** ffmpeg untuk /stiker: ada dan punya encoder WebP animasi + Opus? Hasil: { ada, lengkap }. */
+function cekFfmpeg(timeout = 10000) {
+  return new Promise((resolve) => {
+    execFile('ffmpeg', ['-hide_banner', '-encoders'], { timeout, maxBuffer: 4 * MB }, (err, out) => {
+      if (err) return resolve({ ada: false, lengkap: false });
+      resolve({ ada: true, lengkap: String(out).includes('libwebp_anim') && String(out).includes('libopus') });
+    });
+  });
+}
+
 /** Sisa hari sertifikat SSL. Gagal → null. */
 function sisaSsl(host, timeout = 8000) {
   return new Promise((resolve) => {
@@ -74,6 +84,7 @@ async function buatLaporan({ db, bot, situs = [], dbFile, now = Date.now(), sumb
     memTotal: sumber.memTotal ?? os.totalmem(), memBebas: sumber.memBebas ?? os.freemem(),
     uptime: sumber.uptime ?? os.uptime(), disk: sumber.disk !== undefined ? sumber.disk : disk('/'),
     pm2: sumber.pm2 !== undefined ? sumber.pm2 : await pm2List(),
+    ffmpeg: sumber.ffmpeg || await cekFfmpeg(),
     situs: sumber.situs || await Promise.all(situs.map((x) => cekSitus(x))),
     host: sumber.host || os.hostname(),
   };
@@ -117,7 +128,10 @@ async function buatLaporan({ db, bot, situs = [], dbFile, now = Date.now(), sumb
   // ---- Bot & data ----
   const st = bot?.status?.() || {};
   const sejak = now - 86400000;
-  const log24 = db.logHarian(sejak).reduce((a, r) => { a[r.status] = (a[r.status] || 0) + r.n; return a; }, {});
+  const perJenis = db.logPerJenis(sejak);
+  const hitung = (cocok) => perJenis.filter(cocok).reduce((a, r) => { a[r.status] = (a[r.status] || 0) + r.n; return a; }, {});
+  const log24 = hitung((r) => r.mode !== 'stiker'); // pesan bot (pengingat, pengumuman, dll.)
+  const stiker24 = hitung((r) => r.mode === 'stiker');
   const bk = listBackups()[0];
   let ukuran = null; try { ukuran = dbFile ? fs.statSync(dbFile).size : null; } catch { /* abaikan */ }
   if (!st.wa) masalah.push('WhatsApp bot terputus');
@@ -129,14 +143,19 @@ async function buatLaporan({ db, bot, situs = [], dbFile, now = Date.now(), sumb
     `    📨 24 jam: ${log24.terkirim || 0} terkirim${log24.gagal ? `, ⚠️ ${log24.gagal} gagal` : ', 0 gagal'}`,
     `    ${bk ? (now - bk.at > 2 * 86400000 ? '⚠️' : '🗄️') : '⚠️'} Backup terakhir: ${bk ? `${lama(now - bk.at)} lalu (${gb(bk.size)})` : 'belum ada'}${ukuran ? ` · DB ${gb(ukuran)}` : ''}`,
   ];
+  // Stiker (/stiker di WA & menu Stiker di web)
+  if (!s.ffmpeg.lengkap) masalah.push(s.ffmpeg.ada ? 'ffmpeg tanpa encoder stiker' : 'ffmpeg tidak ada (/stiker mati)');
+  const stikerBaris = ['🎞️ *Stiker*',
+    `    ${s.ffmpeg.lengkap ? '✅ ffmpeg siap (WebP animasi + suara)' : s.ffmpeg.ada ? '⚠️ ffmpeg ada, tapi tanpa libwebp_anim/libopus' : '❌ ffmpeg belum terpasang'}`,
+    `    📊 24 jam: ${stiker24.terkirim || 0} dibuat${stiker24.gagal ? `, ${stiker24.gagal} gagal` : ''}`];
   const akun = db.akunAll ? db.akunAll().filter((a) => a.status === 'aktif').length : null;
   const tugas = db.tugasAktif().length; const prak = db.prakTugasAktif ? db.prakTugasAktif().length : 0;
   botBaris.push(`    📊 ${akun != null ? `${akun} akun aktif · ` : ''}${tugas} tugas aktif${prak ? ` · ${prak} tugas praktikum` : ''}`);
 
   const ringkas = masalah.length ? `⚠️ *${masalah.length} hal perlu dicek:* ${masalah.join(', ')}` : '✅ *Semua normal*';
-  const text = [`🛠️ *Laporan server harian*\n_${tanggalPanjang(now)}_`, ringkas, vps.join('\n'), app.join('\n'), web.join('\n'), botBaris.join('\n'),
+  const text = [`🛠️ *Laporan server harian*\n_${tanggalPanjang(now)}_`, ringkas, vps.join('\n'), app.join('\n'), web.join('\n'), botBaris.join('\n'), stikerBaris.join('\n'),
     '_Pesan ini hanya dikirim ke nomor admin. Atur di web: Pengingat → Laporan server._'].filter(Boolean).join('\n\n');
   return { text, masalah: masalah.length };
 }
 
-module.exports = { buatLaporan, cekSitus, pm2List };
+module.exports = { buatLaporan, cekSitus, pm2List, cekFfmpeg };

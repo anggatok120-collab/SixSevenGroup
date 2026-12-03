@@ -410,6 +410,7 @@ function openDb(file = path.join(__dirname, '..', 'data', 'kuliah.db')) {
     setAkunStatus: (id, status) => one('UPDATE akun SET status = ? WHERE id = ?').run(status, id).changes,
     setAkunPref: (id, { dm, foto }) => one('UPDATE akun SET dm = COALESCE(?, dm), foto = COALESCE(?, foto) WHERE id = ?').run(dm == null ? null : dm ? 1 : 0, foto === undefined ? null : foto, id),
     hapusFoto: (id) => one('UPDATE akun SET foto = NULL WHERE id = ?').run(id),
+    logPerJenis: (since) => one('SELECT mode, status, COUNT(*) n FROM log_kirim WHERE at >= ? GROUP BY mode, status').all(since),
     logHarian: (since) => one(`SELECT date((at + 25200000) / 1000, 'unixepoch') hari, status, COUNT(*) n FROM log_kirim WHERE at >= ? GROUP BY hari, status ORDER BY hari`).all(since),
 
     sudahTerkirim: (k) => !!one('SELECT 1 FROM terkirim WHERE kunci = ?').get(k),
@@ -450,7 +451,7 @@ function openDb(file = path.join(__dirname, '..', 'data', 'kuliah.db')) {
       one('DELETE FROM log_kirim WHERE id NOT IN (SELECT id FROM log_kirim ORDER BY id DESC LIMIT 3000)').run();
     },
     logTerbaru: (n = 30) => one('SELECT * FROM log_kirim ORDER BY id DESC LIMIT ?').all(n),
-    logGagal24: () => one("SELECT COUNT(*) n FROM log_kirim WHERE status = 'gagal' AND at > ?").get(Date.now() - 86400000).n,
+    logGagal24: () => one("SELECT COUNT(*) n FROM log_kirim WHERE status = 'gagal' AND mode != 'stiker' AND at > ?").get(Date.now() - 86400000).n, // stiker gagal (file rusak) bukan masalah pengiriman
   };
 }
 

@@ -23,7 +23,7 @@ const MENU = `🤖 *Bot Pengingat Kuliah*
 /minggu – agenda 7 hari ke depan
 /praktikum – jadwal & tugas praktikum
 /cari kata – cari tugas, ujian, mata kuliah
-/stiker – kirim/balas video atau foto dengan caption ini → jadi stiker bersuara (suara video ikut di stiker)
+/stiker – kirim/balas video atau foto dengan caption ini → jadi stiker bersuara (video utuh, suara ikut di stiker)
 /matkul nama – info satu mata kuliah
 /materi nama – link materi mata kuliah
 

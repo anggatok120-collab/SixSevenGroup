@@ -137,6 +137,7 @@ const NAV = [
     { id: 'tugas', label: 'Tugas', icon: 'list-checks', badge: () => S.data.tugas.filter((t) => !t.selesai).length },
     { id: 'pengumuman', label: 'Pengumuman', icon: 'megaphone', roles: ['admin', 'editor'] },
     { id: 'pengingat', label: 'Pengingat', icon: 'bell', roles: ['admin'] },
+    { id: 'stiker', label: 'Buat Stiker', icon: 'sticker', roles: ['admin'] },
   ] },
   { title: 'Akun', items: [
     { id: 'akun', label: 'Management Akun', icon: 'users', roles: ['admin'] },
@@ -158,6 +159,7 @@ const META = {
   status: ['Status Bot', 'Kesehatan bot WhatsApp dan riwayat pengiriman'],
   akun: ['Kelola Akun', 'Siapa saja yang bisa masuk dan apa perannya'],
   'matkul-detail': ['Mata Kuliah', 'Semua tentang satu mata kuliah'],
+  stiker: ['Buat Stiker', 'Video atau foto jadi stiker WhatsApp bersuara'],
   praktikum: ['Praktikum', 'Jadwal, tugas, dan kalender praktikum, terpisah dari kuliah biasa'],
   profil: ['Profil Saya', 'Nama dan password akun kamu'],
 };
@@ -230,7 +232,7 @@ function render() {
   $('#botDot').classList.toggle('on', !!(b.wa && b.grup));
   $('#botText').textContent = b.wa ? (b.grup ? 'Bot WA aktif' : 'Bot aktif, grup belum diatur') : 'Bot WA offline';
   a11yPass();
-  ({ 'matkul-detail': () => viewMatkulDetail(), dashboard: viewDashboard, matkul: viewMatkul, jadwal: viewJadwal, kalender: viewKalender, pengumuman: viewPengumuman, riwayat: viewRiwayat, tugas: viewTugas, ujian: viewUjian, praktikum: () => viewPraktikum(), pengingat: viewPengingat, status: viewStatus, akun: viewAkun, profil: viewProfil })[S.view]();
+  ({ 'matkul-detail': () => viewMatkulDetail(), dashboard: viewDashboard, matkul: viewMatkul, jadwal: viewJadwal, kalender: viewKalender, pengumuman: viewPengumuman, riwayat: viewRiwayat, tugas: viewTugas, ujian: viewUjian, praktikum: () => viewPraktikum(), stiker: () => viewStiker(), pengingat: viewPengingat, status: viewStatus, akun: viewAkun, profil: viewProfil })[S.view]();
 }
 
 // Ilustrasi garis sederhana untuk keadaan kosong (warna mengikuti teks, jadi tetap hitam-putih).
@@ -906,7 +908,7 @@ function viewPengingat() {
 async function loadStatus() {
   try { const first = !S.status; const [st, bk] = await Promise.all([api('/api/status'), api('/api/backup').catch(() => null)]); S.status = st; S.backup = bk; if (S.view === 'status') (first ? enterAnim : (f) => f())(viewStatus); } catch (e) { toast(e.message, 'error'); }
 }
-const LOG_MODE = { pagi: 'Ringkasan pagi', besok: 'Persiapan besok', kelas: 'Kelas dimulai', tugas: 'Tenggat tugas', ujian: 'Ujian', tes: 'Pesan percobaan', pribadi: 'Pengingat pribadi', pengumuman: 'Pengumuman', mingguan: 'Rekap mingguan', polling: 'Polling', praktikum: 'Praktikum', laporan: 'Laporan server' };
+const LOG_MODE = { pagi: 'Ringkasan pagi', besok: 'Persiapan besok', kelas: 'Kelas dimulai', tugas: 'Tenggat tugas', ujian: 'Ujian', tes: 'Pesan percobaan', pribadi: 'Pengingat pribadi', pengumuman: 'Pengumuman', mingguan: 'Rekap mingguan', polling: 'Polling', praktikum: 'Praktikum', laporan: 'Laporan server', stiker: 'Stiker' };
 function viewStatus() {
   const s = S.status;
   if (!s) { $('#content').innerHTML = '<div class="card muted">Memeriksa bot…</div>'; return; }
