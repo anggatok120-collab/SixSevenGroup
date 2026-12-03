@@ -21,6 +21,7 @@ const { buatLaporan } = require('./laporan');
 const { qrSvg } = require('./qrsvg');
 const { sudahTertaut, sesiRusak } = require('./sesi');
 const { buatStiker, pembatas, cariMedia, DETIK, MAKS_MASUK } = require('./stiker');
+const { kirimStikerBersuara } = require('./stikersuara'); // juga memperluas encode/decode StickerMessage (field audio)
 const os = require('os');
 const { grupTujuan, simpanGrup, kirimKeSemua, gabungHasilPolling } = require('./grup');
 const { parseLocal } = require('./time');
@@ -189,7 +190,7 @@ async function prosesStiker(m) {
   const ke = tujuanBalas(m.key);
   const balas = (text) => sock.sendMessage(ke, { text }, { quoted: m });
   const media = cariMedia(m.message);
-  if (!media) return balas(`🎞️ *Buat stiker*\nKirim video/foto dengan caption */stiker*, atau balas video/foto dengan */stiker*.\n\nVideo diambil ${DETIK} detik pertama, suaranya dikirim sebagai voice note.`);
+  if (!media) return balas(`🎞️ *Buat stiker*\nKirim video/foto dengan caption */stiker*, atau balas video/foto dengan */stiker*.\n\nVideo diambil ${DETIK} detik pertama, suaranya ikut di stiker (ketuk ikon speaker untuk memutar).`);
   if (Number(media.isi.fileLength || 0) > MAKS_MASUK) return balas('❌ File terlalu besar (maks. 25 MB). Kirim video yang lebih pendek.');
   const siapa = nomorPengirim(m.key)[0] || m.key.participant || m.key.remoteJid;
   const tunggu = batasStiker(siapa);
@@ -203,9 +204,16 @@ async function prosesStiker(m) {
     fs.writeFileSync(file, buf);
     try {
       const r = await buatStiker(file, { video: media.video });
-      await sock.sendMessage(ke, { sticker: r.webp, isAnimated: r.animasi, width: 512, height: 512 }, { quoted: m }); // tanpa isAnimated, WA menampilkan frame pertama saja
-      if (r.ogg) await sock.sendMessage(ke, { audio: r.ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true });
-      log.info({ animasi: r.animasi, suara: !!r.ogg, kb: Math.round(r.webp.length / 1024) }, 'stiker dibuat');
+      let bersuara = false;
+      if (r.ogg) { // stiker bersuara: audio menempel di stiker (satu pesan)
+        try { simpanKeluar(await kirimStikerBersuara(sock, ke, r, { quoted: m })); bersuara = true; }
+        catch (err) { log.warn({ err }, 'stiker bersuara gagal, kirim stiker + voice note'); }
+      }
+      if (!bersuara) {
+        await sock.sendMessage(ke, { sticker: r.webp, isAnimated: r.animasi, width: 512, height: 512 }, { quoted: m }); // tanpa isAnimated, WA menampilkan frame pertama saja
+        if (r.ogg) await sock.sendMessage(ke, { audio: r.ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true });
+      }
+      log.info({ animasi: r.animasi, suara: !!r.ogg, menempel: bersuara, kb: Math.round(r.webp.length / 1024) }, 'stiker dibuat');
     } finally { fs.rmSync(file, { force: true }); }
   });
   antreStiker = kerja.catch(() => {});

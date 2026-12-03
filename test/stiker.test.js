@@ -21,6 +21,7 @@ test('video bersuara → stiker animasi ≤ 500 KB (8 detik) + voice note; video
   assert.ok(a.webp.length <= 500 * 1024);
   assert.equal(a.ogg.subarray(0, 4).toString(), 'OggS');
   assert.ok(a.ogg.includes(Buffer.from('OpusHead')));
+  assert.equal(a.detikSuara, 8); // video 10 detik dipotong 8 detik
   const b = await buatStiker(path.join(d, 'b.mp4'));
   assert.equal(b.ogg, null);
   const c = await buatStiker(path.join(d, 'c.png'), { video: false });

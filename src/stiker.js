@@ -1,6 +1,5 @@
-// /stiker: video/foto → stiker WhatsApp (WebP 512×512) + suara video sebagai voice note.
-// shortcut: stiker dan suara dikirim sebagai 2 pesan karena format stiker bersuara WhatsApp (Nov 2026)
-// belum didukung Baileys; ganti ke satu pesan begitu Baileys menambah field audio di StickerMessage.
+// /stiker: video/foto → stiker WhatsApp (WebP 512×512). Suara video ikut menempel di stiker
+// (stiker bersuara, lihat stikersuara.js).
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -16,6 +15,13 @@ const ffmpeg = (args, timeout = 60000) => new Promise((resolve, reject) => {
   execFile('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { timeout, maxBuffer: 4 * 1024 * 1024 }, (err, _out, stderr) => {
     if (err) reject(new Error(err.code === 'ENOENT' ? 'ffmpeg belum terpasang di server' : (stderr || err.message).trim().split('\n').pop()));
     else resolve();
+  });
+});
+
+/** Durasi file media (detik, dibulatkan, minimal 1). */
+const durasi = (file) => new Promise((resolve) => {
+  execFile('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], { timeout: 15000 }, (err, out) => {
+    const d = Number(String(out).trim()); resolve(err || !(d > 0) ? DETIK : Math.max(1, Math.round(d)));
   });
 });
 
@@ -43,15 +49,16 @@ async function buatStiker(file, { video = true } = {}) {
       }
       if (hasil.length > MAKS_STIKER) throw new Error('video terlalu rumit untuk dijadikan stiker, coba video yang lebih pendek atau lebih sederhana');
     }
-    let ogg = null;
+    let ogg = null; let detikSuara = 0;
     if (video) {
       const out = path.join(dir, 'suara.ogg');
       // Tanpa stream audio, ffmpeg gagal dengan "does not contain any stream" → video bisu, tidak ada voice note.
       try { await ffmpeg(['-t', String(DETIK), '-i', file, '-vn', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '48k', out]); ogg = fs.readFileSync(out); }
       catch { ogg = null; }
       if (ogg && ogg.length < 1000) ogg = null; // sisa header saja: tidak ada suara
+      if (ogg) detikSuara = await durasi(out);
     }
-    return { webp: hasil, ogg, animasi: video };
+    return { webp: hasil, ogg, detikSuara, animasi: video };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
