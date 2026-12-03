@@ -9,7 +9,7 @@ const { buatStiker, pembatas, cariMedia } = require('../src/stiker');
 // Dilewati kalau ffmpeg (dengan encoder WebP animasi & Opus) tidak ada di mesin tes.
 const adaFfmpeg = (() => { try { const e = execFileSync('ffmpeg', ['-hide_banner', '-encoders']).toString(); return e.includes('libwebp_anim') && e.includes('libopus'); } catch { return false; } })();
 
-test('video bersuara → stiker animasi ≤ 500 KB (8 detik) + voice note; video bisu tanpa voice note; foto → stiker', { skip: !adaFfmpeg && 'ffmpeg tidak ada' }, async () => {
+test('video bersuara → stiker animasi ≤ 500 KB utuh (tidak dipotong) + suara utuh; video bisu tanpa suara; foto → stiker', { skip: !adaFfmpeg && 'ffmpeg tidak ada' }, async () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'stk-'));
   const ff = (...a) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...a]);
   ff('-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '10', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', path.join(d, 'a.mp4'));
@@ -21,7 +21,7 @@ test('video bersuara → stiker animasi ≤ 500 KB (8 detik) + voice note; video
   assert.ok(a.webp.length <= 500 * 1024);
   assert.equal(a.ogg.subarray(0, 4).toString(), 'OggS');
   assert.ok(a.ogg.includes(Buffer.from('OpusHead')));
-  assert.equal(a.detikSuara, 8); // video 10 detik dipotong 8 detik
+  assert.deepEqual([a.detikVideo, a.detikSuara, a.suaraTerpotong], [10, 10, false]); // video 10 detik: utuh, tidak dipotong
   const b = await buatStiker(path.join(d, 'b.mp4'));
   assert.equal(b.ogg, null);
   const c = await buatStiker(path.join(d, 'c.png'), { video: false });
@@ -44,4 +44,23 @@ test('cariMedia: video/foto dari pesan sendiri atau dari pesan yang dibalas', ()
   assert.deepEqual([balas.jenis, balas.dariBalasan, balas.ctx.stanzaId], ['videoMessage', true, 'X1']);
   assert.equal(cariMedia({ conversation: '/stiker' }), null);
   assert.equal(cariMedia({ extendedTextMessage: { text: '/stiker', contextInfo: { quotedMessage: { conversation: 'halo' } } } }), null);
+});
+
+test('bitrate suara menyesuaikan durasi supaya seluruh suara muat ≤ 1 MB (batas WhatsApp)', () => {
+  const { bitrateSuara, MAKS_AUDIO } = require('../src/stiker');
+  assert.equal(bitrateSuara(10), 48000);              // pendek: kualitas penuh
+  for (const d of [60, 180, 600]) assert.ok((bitrateSuara(d) * d) / 8 <= MAKS_AUDIO, `${d} dtk muat`);
+  assert.equal(bitrateSuara(3600), 6000);             // sangat panjang: batas bawah Opus
+});
+
+test('antrean stiker: satu per satu, urutan terjaga', async () => {
+  const { antre, jumlahAntre } = require('../src/stiker');
+  const urut = []; const tunda = (ms) => new Promise((r) => setTimeout(r, ms));
+  const a = antre(async () => { await tunda(30); urut.push('a'); });
+  const b = antre(async () => { urut.push('b'); throw new Error('rusak'); });
+  const c = antre(async () => { urut.push('c'); });
+  assert.equal(jumlahAntre(), 3);
+  await a; await assert.rejects(b); await c;
+  assert.deepEqual(urut, ['a', 'b', 'c']); // gagal di tengah tidak menghentikan antrean
+  assert.equal(jumlahAntre(), 0);
 });

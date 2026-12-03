@@ -1273,3 +1273,23 @@ input[type="date"], input[type="time"], input[type="datetime-local"] { font-fami
 .grup-centang .row { cursor: pointer; }
 .grup-centang input[type=checkbox] { width: 20px; height: 20px; flex: none; }
 @media (max-width: 700px) { .laporan-body .laporan-situs textarea { font-size: 16px; } }
+
+/* ================= Buat Stiker ================= */
+.stk-drop { display: grid; place-items: center; gap: 6px; text-align: center; padding: var(--space-7) var(--space-4); border: 2px dashed var(--color-border-strong); border-radius: var(--radius-card); cursor: pointer; color: var(--color-text-muted); transition: border-color 140ms ease-out, background 140ms ease-out; }
+.stk-drop:hover, .stk-drop.aktif { border-color: var(--color-primary); background: var(--color-glass); color: var(--color-text); }
+.stk-drop.sibuk { cursor: progress; }
+.stk-drop > i { font-size: 40px; }
+.stk-drop b { color: var(--color-text); }
+.stk-drop small { font-size: var(--text-body-sm); overflow-wrap: anywhere; }
+.stk-putar { animation: stk-putar 1s linear infinite; }
+@keyframes stk-putar { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .stk-putar { animation: none; } }
+.stk-info { list-style: none; margin: var(--space-4) 0 0; padding: 0; display: grid; gap: 10px; font-size: var(--text-body-sm); color: var(--color-text-muted); }
+.stk-info li { display: flex; gap: 10px; align-items: flex-start; }
+.stk-info i { font-size: 18px; flex: none; color: var(--color-text-subtle); }
+.stk-info b { color: var(--color-text); }
+.stk-pratinjau { display: grid; place-items: center; padding: var(--space-4); border-radius: var(--radius-control); background: repeating-conic-gradient(rgb(var(--fg-rgb) / .07) 0 25%, transparent 0 50%) 0 0 / 20px 20px; }
+.stk-pratinjau img { width: min(256px, 100%); height: auto; }
+.stk-audio { width: 100%; }
+.stk-aksi { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.stk-aksi .btn { flex: 1 1 auto; }

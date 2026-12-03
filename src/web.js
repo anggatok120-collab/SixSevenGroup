@@ -13,11 +13,13 @@ const { hashPassword: hp } = require('./auth');
 const { ROLES, hashPassword, checkPassword, makeToken, readToken, bootstrapAdmin, pwVer } = require('./auth');
 const { getSettings, validate } = require('./settings');
 const { BUILDERS } = require('./messages');
+const { buatStiker, antre, MAKS_MASUK } = require('./stiker');
+const os = require('os');
 const { normalWa, redeemLoginToken } = require('./walogin');
 const { DEFAULT_DIR, NAME_RE, listBackups, backupNow } = require('./backup');
 
 const tidakAda = async () => { throw new Error('Bot tidak tersedia'); };
-const noBot = { status: () => ({ wa: false }), send: tidakAda, sendTo: tidakAda, sendPoll: tidakAda, daftarGrup: tidakAda, pakaiGrup: tidakAda, aturGrup: tidakAda };
+const noBot = { status: () => ({ wa: false }), kirimStiker: tidakAda, send: tidakAda, sendTo: tidakAda, sendPoll: tidakAda, daftarGrup: tidakAda, pakaiGrup: tidakAda, aturGrup: tidakAda };
 // Keterangan kalau sebagian grup gagal dikirimi (pesan tetap terkirim ke grup lain).
 const ketGagal = (r) => (r?.gagal?.length ? `, tapi gagal ke: ${r.gagal.join(', ')}` : '');
 
@@ -951,6 +953,44 @@ function createWeb(db, { password, cfg, bot: botIn = noBot, secret, backupDir = 
     if (id === req.user.id) return bad(res, 'Tidak bisa menghapus akun sendiri');
     if (a.role === 'admin' && db.adminCount() <= 1) return bad(res, 'Harus ada minimal satu admin');
     db.delAkun(id); catat(req, 'hapus', 'akun', `${a.nama} (@${a.username})`); res.json({ ok: true });
+  });
+
+  // ---- Buat stiker dari web (admin): unggah video/foto → pratinjau → unduh / kirim ke grup atau nomor sendiri ----
+  const hasilStiker = new Map(); // id → { r, at }; disimpan 30 menit di memori
+  const bersihkanStiker = () => { for (const [k, v] of hasilStiker) if (Date.now() - v.at > 30 * 60000 || hasilStiker.size > 5) hasilStiker.delete(k); };
+  app.post('/api/stiker', admin, express.raw({ type: () => true, limit: MAKS_MASUK }), async (req, res) => {
+    const jenis = String(req.headers['content-type'] || '');
+    const video = jenis.startsWith('video/') || jenis === 'image/gif';
+    if (!video && !jenis.startsWith('image/')) return bad(res, 'Pilih file video atau foto');
+    if (!Buffer.isBuffer(req.body) || !req.body.length) return bad(res, 'File kosong');
+    const file = path.join(os.tmpdir(), `stiker-web-${crypto.randomBytes(6).toString('hex')}`);
+    fs.writeFileSync(file, req.body);
+    try {
+      const r = await antre(() => buatStiker(file, { video }));
+      bersihkanStiker();
+      const id = crypto.randomBytes(8).toString('hex');
+      hasilStiker.set(id, { r, at: Date.now() });
+      db.addLog('stiker', 'terkirim', `web (pratinjau) · ${r.animasi ? `video ${r.detikVideo} dtk` : 'foto'}${r.ogg ? ` · suara ${r.detikSuara} dtk` : ''} · ${Math.round(r.webp.length / 1024)} KB`);
+      res.json({ id, webp: r.webp.toString('base64'), ogg: r.ogg ? r.ogg.toString('base64') : null, animasi: r.animasi, detikVideo: r.detikVideo, detikSuara: r.detikSuara, suaraTerpotong: r.suaraTerpotong, kb: Math.round(r.webp.length / 1024) });
+    } catch (err) {
+      db.addLog('stiker', 'gagal', `web: ${err.message}`);
+      res.status(422).json({ error: `Gagal membuat stiker: ${err.message}` });
+    } finally { fs.rmSync(file, { force: true }); }
+  });
+  app.post('/api/stiker/:id/kirim', admin, async (req, res) => {
+    const h = hasilStiker.get(String(req.params.id));
+    if (!h) return res.status(404).json({ error: 'Stiker sudah kedaluwarsa (30 menit). Buat ulang.' });
+    if (!bot.kirimStiker) return bad(res, 'Hanya tersedia saat bot berjalan');
+    let nomor = null;
+    if (req.body?.ke === 'saya') {
+      nomor = db.akunById(req.user.id)?.wa || (db.getSetting('tujuan') || {}).nomor;
+      if (!nomor) return bad(res, 'Nomor WhatsApp akunmu belum diisi (Profil / Management Akun)');
+    }
+    try {
+      const r = await bot.kirimStiker(h.r, { nomor });
+      catat(req, 'tambah', 'stiker', nomor ? 'Stiker dikirim ke nomor pribadi' : `Stiker dikirim ke ${r.terkirim} grup`);
+      res.json({ ok: true, ...r });
+    } catch (err) { res.status(502).json({ error: `Gagal mengirim: ${err.message}` }); }
   });
 
   // Cek kesehatan publik untuk pemantau luar (GitHub Actions). Hanya status, tanpa data.

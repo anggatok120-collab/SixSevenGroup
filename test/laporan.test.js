@@ -11,7 +11,7 @@ const { pesanTugas } = require('../src/messages');
 const { hashPassword } = require('../src/auth');
 
 const GB = 1024 ** 3;
-const dasar = { load: [0.2, 0.3, 0.25], cpu: 2, memTotal: 4 * GB, memBebas: 2 * GB, uptime: 3 * 86400, disk: { total: 40 * GB, bebas: 30 * GB }, host: 'vps', situs: [] };
+const dasar = { load: [0.2, 0.3, 0.25], cpu: 2, memTotal: 4 * GB, memBebas: 2 * GB, uptime: 3 * 86400, disk: { total: 40 * GB, bebas: 30 * GB }, host: 'vps', situs: [], ffmpeg: { ada: true, lengkap: true } };
 
 test('laporan server: semua normal', async () => {
   const db = openDb(':memory:');
@@ -100,4 +100,19 @@ test('/api/health: status WhatsApp publik tanpa login, tanpa data', async () => 
     st.wa = true; st.putusSejak = null;
     assert.deepEqual(await (await fetch(url)).json(), { ok: true, wa: true, logout: false, putusMenit: 0 });
   } finally { srv.close(); }
+});
+
+test('laporan: bagian stiker terpisah dari hitungan pesan bot; ffmpeg dicek', async () => {
+  const db = openDb(':memory:');
+  db.addLog('stiker', 'terkirim', 'grup · video 12 dtk'); db.addLog('stiker', 'terkirim', 'web'); db.addLog('stiker', 'gagal', 'file rusak');
+  db.addLog('pagi', 'terkirim', 'x');
+  const bot = { status: () => ({ wa: true, grupJid: 'g' }) };
+  const { text } = await buatLaporan({ db, bot, sumber: { ...dasar, pm2: [] } });
+  assert.match(text, /🎞️ \*Stiker\*\n {4}✅ ffmpeg siap \(WebP animasi \+ suara\)\n {4}📊 24 jam: 2 dibuat, 1 gagal/);
+  assert.match(text, /24 jam: 1 terkirim, 0 gagal/);            // stiker tidak ikut dihitung sebagai pesan bot
+  assert.doesNotMatch(text, /pesan gagal terkirim/);             // stiker gagal bukan masalah pengiriman
+  assert.equal(db.logGagal24(), 0);
+  const tanpa = await buatLaporan({ db, bot, sumber: { ...dasar, pm2: [], ffmpeg: { ada: false, lengkap: false } } });
+  assert.match(tanpa.text, /ffmpeg tidak ada \(\/stiker mati\)/);
+  assert.match(tanpa.text, /❌ ffmpeg belum terpasang/);
 });

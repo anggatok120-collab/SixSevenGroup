@@ -20,7 +20,7 @@ const { ymd } = require('./jadwal');
 const { buatLaporan } = require('./laporan');
 const { qrSvg } = require('./qrsvg');
 const { sudahTertaut, sesiRusak } = require('./sesi');
-const { buatStiker, pembatas, cariMedia, DETIK, MAKS_MASUK } = require('./stiker');
+const { buatStiker, antre, jumlahAntre, pembatas, cariMedia, MAKS_MASUK } = require('./stiker');
 const { kirimStikerBersuara } = require('./stikersuara'); // juga memperluas encode/decode StickerMessage (field audio)
 const os = require('os');
 const { grupTujuan, simpanGrup, kirimKeSemua, gabungHasilPolling } = require('./grup');
@@ -182,20 +182,42 @@ async function resetSesi(users) {
 }
 const PERBAIKI_SESI = /^\s*[/!.](perbaikisesi|resetsesi|perbaiki)\s*$/i;
 
-// ---- /stiker: video/foto → stiker + suara video sebagai voice note (semua anggota, grup & pribadi) ----
+// ---- /stiker: video/foto → stiker (suara video menempel di stiker). Semua anggota, grup & pribadi ----
 const PERINTAH_STIKER = /^\s*[/!.](stiker|sticker|stik)\b/i;
-const batasStiker = pembatas(5); // 5 stiker per orang per jam
-let antreStiker = Promise.resolve(); // diproses satu per satu supaya VPS tidak berat
+const batasStiker = pembatas(5); // 5 stiker per orang per jam (menjaga VPS & nomor bot)
+
+/** Kirim hasil stiker ke satu chat: stiker bersuara (satu pesan); cadangan stiker + voice note. */
+async function kirimHasilStiker(ke, r, quoted) {
+  let bersuara = false;
+  if (r.ogg) {
+    try { simpanKeluar(await kirimStikerBersuara(sock, ke, r, { quoted })); bersuara = true; }
+    catch (err) { log.warn({ err }, 'stiker bersuara gagal, kirim stiker + voice note'); }
+  }
+  if (!bersuara) {
+    await sock.sendMessage(ke, { sticker: r.webp, isAnimated: r.animasi, width: 512, height: 512 }, quoted ? { quoted } : undefined); // tanpa isAnimated, WA menampilkan frame pertama saja
+    if (r.ogg) await sock.sendMessage(ke, { audio: r.ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true });
+  }
+  return bersuara;
+}
+/** Catatan untuk riwayat Status Bot & laporan harian. */
+const catatStiker = (status, r, asal, err) => db.addLog('stiker', status, status === 'terkirim'
+  ? `${asal} · ${r.animasi ? `video ${r.detikVideo} dtk` : 'foto'}${r.ogg ? ` · suara ${r.detikSuara} dtk${r.menempel === false ? ' (voice note terpisah)' : ''}` : ''} · ${Math.round(r.webp.length / 1024)} KB`
+  : `${asal}: ${err?.message || 'gagal'}`);
+
 async function prosesStiker(m) {
   const ke = tujuanBalas(m.key);
   const balas = (text) => sock.sendMessage(ke, { text }, { quoted: m });
+  const reaksi = (text) => sock.sendMessage(m.key.remoteJid, { react: { text, key: m.key } }).catch(() => {}); // pengingat proses di pesan pengirim
   const media = cariMedia(m.message);
-  if (!media) return balas(`🎞️ *Buat stiker*\nKirim video/foto dengan caption */stiker*, atau balas video/foto dengan */stiker*.\n\nVideo diambil ${DETIK} detik pertama, suaranya ikut di stiker (ketuk ikon speaker untuk memutar).`);
-  if (Number(media.isi.fileLength || 0) > MAKS_MASUK) return balas('❌ File terlalu besar (maks. 25 MB). Kirim video yang lebih pendek.');
+  if (!media) return balas('🎞️ *Buat stiker*\nKirim video/foto dengan caption */stiker*, atau balas video/foto dengan */stiker*.\n\nVideo dipakai utuh (tidak dipotong, tidak di-crop) dan suaranya ikut di stiker: ketuk ikon speaker untuk memutar.');
+  if (Number(media.isi.fileLength || 0) > MAKS_MASUK) return balas('❌ File terlalu besar (maks. 100 MB, batas video WhatsApp).');
   const siapa = nomorPengirim(m.key)[0] || m.key.participant || m.key.remoteJid;
   const tunggu = batasStiker(siapa);
   if (tunggu) return balas(`⏳ Batas 5 stiker per jam. Coba lagi ${tunggu} menit lagi.`);
-  const kerja = antreStiker.then(async () => {
+  const posisi = jumlahAntre(); // pekerjaan stiker lain (WA/web) di depannya
+  await reaksi('⏳');
+  if (posisi > 0) await balas(`⏳ Stikermu sedang mengantre (ke-${posisi + 1}). Tunggu sebentar ya.`).catch(() => {});
+  const kerja = antre(async () => {
     const pesan = media.dariBalasan
       ? { key: { remoteJid: m.key.remoteJid, id: media.ctx.stanzaId, participant: media.ctx.participant, fromMe: false }, message: { [media.jenis]: media.isi } }
       : m;
@@ -203,23 +225,21 @@ async function prosesStiker(m) {
     const file = path.join(os.tmpdir(), `stiker-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     fs.writeFileSync(file, buf);
     try {
+      if (media.video && Number(media.isi.seconds || 0) > 30) await reaksi('🎬'); // video panjang: tanda masih diproses
       const r = await buatStiker(file, { video: media.video });
-      let bersuara = false;
-      if (r.ogg) { // stiker bersuara: audio menempel di stiker (satu pesan)
-        try { simpanKeluar(await kirimStikerBersuara(sock, ke, r, { quoted: m })); bersuara = true; }
-        catch (err) { log.warn({ err }, 'stiker bersuara gagal, kirim stiker + voice note'); }
-      }
-      if (!bersuara) {
-        await sock.sendMessage(ke, { sticker: r.webp, isAnimated: r.animasi, width: 512, height: 512 }, { quoted: m }); // tanpa isAnimated, WA menampilkan frame pertama saja
-        if (r.ogg) await sock.sendMessage(ke, { audio: r.ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true });
-      }
-      log.info({ animasi: r.animasi, suara: !!r.ogg, menempel: bersuara, kb: Math.round(r.webp.length / 1024) }, 'stiker dibuat');
+      r.menempel = await kirimHasilStiker(ke, r, m);
+      if (r.suaraTerpotong) await balas(`ℹ️ Suaranya dipotong di ${r.detikSuara} detik: batas ukuran suara stiker WhatsApp 1 MB.`).catch(() => {});
+      catatStiker('terkirim', r, diGrupJid(m.key.remoteJid) ? 'grup' : 'pribadi');
+      log.info({ animasi: r.animasi, suara: !!r.ogg, menempel: r.menempel, kb: Math.round(r.webp.length / 1024) }, 'stiker dibuat');
     } finally { fs.rmSync(file, { force: true }); }
   });
-  antreStiker = kerja.catch(() => {});
-  try { await kerja; }
-  catch (err) { log.warn({ err }, 'gagal membuat stiker'); await balas(`❌ Gagal membuat stiker: ${err.message}`).catch(() => {}); }
+  try { await kerja; await reaksi('✅'); }
+  catch (err) {
+    log.warn({ err }, 'gagal membuat stiker'); catatStiker('gagal', null, 'WA', err);
+    await reaksi('❌'); await balas(`❌ Gagal membuat stiker: ${err.message}`).catch(() => {});
+  }
 }
+const diGrupJid = (jid) => String(jid || '').endsWith('@g.us');
 
 // Hitungan percobaan kirim ulang per pesan (supaya tidak berulang tanpa batas).
 const retryCache = (() => { const m = new Map(); return { get: (k) => m.get(k), set: (k, v) => { if (m.size > 5000) m.clear(); m.set(k, v); }, del: (k) => m.delete(k), flushAll: () => m.clear() }; })();
@@ -543,6 +563,15 @@ const bot = {
     const n = await resetSesi([nomor]);
     await sock.sendMessage(jidDari(nomor), { text: `🔄 *Sesi chat diperbarui oleh admin* (${n} sesi lama dihapus).\n\nKalau pesan ini terbaca di HP, berarti sudah normal.` });
     return n;
+  },
+  /** Kirim stiker hasil web (admin) ke semua grup tujuan atau ke satu nomor. */
+  kirimStiker: async (r, { nomor } = {}) => {
+    if (!sock || !waConnected) throw new Error('bot belum terhubung ke WhatsApp');
+    const tujuan = nomor ? [jidDari(nomor)] : tujuanGrup();
+    const h = await kirimKeSemua(tujuan, async (jid) => { r.menempel = await kirimHasilStiker(jid, r); }, { jeda: JEDA_GRUP });
+    if (!h.terkirim.length) throw h.gagal[0]?.err || new Error('tidak ada tujuan');
+    catatStiker('terkirim', r, `web → ${nomor ? 'pribadi' : `${h.terkirim.length} grup`}`);
+    return { terkirim: h.terkirim.length, gagal: h.gagal.map((g) => namaGrup(g.jid)) };
   },
   laporan: async ({ kirim } = {}) => {
     if (!kirim) return { ...(await teksLaporan()), nomor: nomorLaporan(), situs: situsLaporan() };

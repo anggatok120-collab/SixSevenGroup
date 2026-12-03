@@ -100,7 +100,7 @@ sudo certbot --nginx -d kuliah.domainmu.com
 | Info mata kuliah / materi | `/matkul kalkulus`, `/materi kalkulus` |
 | Tandai sudah kumpul (pribadi) | `/kumpul 3`, atau balas pesan pengingat tugas dengan `udah` |
 | Tugas praktikum | `/praktikum`, `/kumpul P3` |
-| Buat stiker (semua anggota) | kirim video/foto dengan caption `/stiker`, atau balas video/foto dengan `/stiker`. Video: 8 detik pertama jadi **stiker bersuara** (audio menempel di stiker; penerima mengetuk ikon speaker). Penerima dengan WhatsApp lama melihat stiker animasi tanpa suara. Maks. 5 per orang per jam |
+| Buat stiker (semua anggota) | kirim video/foto dengan caption `/stiker`, atau balas video/foto dengan `/stiker`. Video dipakai **utuh** (tidak dipotong, tidak di-crop) dan jadi **stiker bersuara**. Selama diproses pesan diberi reaksi ⏳, lalu ✅/❌. Maks. 5 per orang per jam. Admin juga bisa lewat web: menu **Buat Stiker** |
 | Grup tujuan (admin, ketik di grupnya) | `/pakaigrup` (hanya grup ini), `/tambahgrup` (tambah grup ini; pesan bot dikirim ke semua grup tujuan sekaligus), `/hapusgrup` |
 | Pesan bot tertahan "Menunggu pesan ini" | `/perbaikisesi` (kirim ke bot dari HP yang bermasalah) |
 
