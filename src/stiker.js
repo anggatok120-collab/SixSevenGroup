@@ -7,10 +7,18 @@ const { execFile } = require('child_process');
 
 // Gambar video TIDAK dipotong dan TIDAK di-crop: seluruh durasi dipakai, diperkecil ke 512×512 dengan latar transparan.
 // Suara stiker dibatasi WhatsApp (dari server, 1–60 dtk; suara 10,0065 dtk pernah ditolak). Durasinya bisa diatur admin di web.
-const MAKS_STIKER = 1000 * 1024;         // stiker yang dikirim di chat (bukan paket stiker 500 KB)
+const MAKS_STIKER = 1000 * 1024;         // batas saat admin memilih "1 MB"
+const UKURAN_MB = [0, 1, 2, 3, 5];       // pilihan batas ukuran stiker; 0 = tanpa batas (kualitas tinggi tetap)
+const Q_TANPA_BATAS = 80;
+const FRAME_TANPA_BATAS = 720;           // ±30 dtk × 24 fps: video lebih panjang memakai fps lebih rendah (menjaga VPS)
 const MAKS_MASUK = 100 * 1024 * 1024;    // batas video WhatsApp biasa; menjaga VPS
 const DETIK = 30;                        // dipakai kalau durasi tidak terbaca
 const SUARA_DETIK = 9.9;                 // default; < 10 dtk karena Opus menambah padding beberapa ms
+/** Pengaturan stiker dari admin: durasi suara & batas ukuran (MB, 0 = tanpa batas; default tanpa batas). */
+function pengaturanStiker(db) {
+  const m = Number(db?.getSetting?.('stiker')?.maksMB);
+  return { suaraDetik: suaraDetikDari(db), maksMB: UKURAN_MB.includes(m) ? m : 0 };
+}
 /** Durasi suara stiker dari pengaturan admin (1–60 dtk, rentang yang diterima WhatsApp). */
 function suaraDetikDari(db) {
   const v = Number(db?.getSetting?.('stiker')?.suaraDetik);
@@ -47,7 +55,8 @@ const kotak = (sisi = 512) => `scale=${sisi}:${sisi}:force_original_aspect_ratio
  * Buat stiker dari file video/foto. Hasil: { webp: Buffer, ogg: Buffer|null, animasi: boolean }.
  * ogg null kalau video tidak punya suara (atau input berupa foto).
  */
-async function buatStiker(file, { video = true, suaraDetik = SUARA_DETIK } = {}) {
+async function buatStiker(file, { video = true, suaraDetik = SUARA_DETIK, maksMB = 0 } = {}) {
+  const maks = maksMB > 0 ? maksMB * 1024 * 1024 : 0;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stiker-'));
   const panjang = video ? (await durasiAsli(file)) || DETIK : 0;
   const waktu = Math.round(120000 + panjang * 3000); // video panjang butuh waktu lebih lama
@@ -58,19 +67,25 @@ async function buatStiker(file, { video = true, suaraDetik = SUARA_DETIK } = {})
       await ffmpeg(['-i', file, '-vf', kotak(512), '-frames:v', '1', '-c:v', 'libwebp', '-q:v', '80', webp]);
       hasil = fs.readFileSync(webp);
     } else {
-      for (let i = 0; i < TAHAP.length; i++) {
+      if (!maks) { // tanpa batas ukuran: kualitas tinggi tetap, 24 fps (frame dibagi rata kalau video sangat panjang)
+        const fps = Math.min(FPS_MAKS, FRAME_TANPA_BATAS / panjang).toFixed(3);
+        await ffmpeg(['-i', file, '-vf', `fps=${fps},${kotak()}`, '-an', '-c:v', 'libwebp_anim',
+          '-loop', '0', '-q:v', String(Q_TANPA_BATAS), '-compression_level', '3', webp], waktu);
+        hasil = fs.readFileSync(webp);
+      }
+      for (let i = 0; maks && i < TAHAP.length; i++) {
         const t = TAHAP[i];
         const fps = Math.min(FPS_MAKS, t.frame / panjang).toFixed(3); // seluruh video dibagi rata ke `frame` gambar
         await ffmpeg(['-i', file, '-vf', `fps=${fps},${kotak(t.sisi)}`, '-an', '-c:v', 'libwebp_anim',
           '-loop', '0', '-q:v', String(t.q), '-compression_level', '3', webp], waktu); // level 6 ±15× lebih lambat, ukuran hampir sama
         hasil = fs.readFileSync(webp);
-        if (hasil.length <= MAKS_STIKER) break;
+        if (hasil.length <= maks) break;
         // Lompati tahap yang jelas masih kebesaran (ukuran ≈ jumlah frame × faktor kualitas) supaya tidak encode berkali-kali.
         const nFrame = (x) => Math.min(x.frame, Math.ceil(panjang * FPS_MAKS));
         const kira = (x) => hasil.length * (nFrame(x) / nFrame(t)) * (faktorQ(x.q) / faktorQ(t.q)) * ((x.sisi || 512) / (t.sisi || 512)) ** 2;
-        while (i + 2 < TAHAP.length && kira(TAHAP[i + 1]) > MAKS_STIKER * 1.05) i++;
+        while (i + 2 < TAHAP.length && kira(TAHAP[i + 1]) > maks * 1.05) i++;
       }
-      if (hasil.length > MAKS_STIKER) throw new Error('gambar videonya terlalu ramai untuk batas ukuran stiker WhatsApp');
+      if (maks && hasil.length > maks) throw new Error(`gambar videonya terlalu ramai untuk batas ukuran stiker ${maksMB} MB`);
     }
     let ogg = null; let detikSuara = 0; let suaraTerpotong = false;
     if (video) {
@@ -119,4 +134,4 @@ function cariMedia(message) {
   return null;
 }
 
-module.exports = { buatStiker, antre, jumlahAntre, pembatas, cariMedia, suaraDetikDari, DETIK, MAKS_MASUK, MAKS_STIKER, SUARA_DETIK };
+module.exports = { buatStiker, antre, jumlahAntre, pembatas, cariMedia, suaraDetikDari, pengaturanStiker, UKURAN_MB, DETIK, MAKS_MASUK, MAKS_STIKER, SUARA_DETIK };

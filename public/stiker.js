@@ -2,10 +2,10 @@
    Dimuat setelah app.js, fitur.js, dan praktikum.js. */
 'use strict';
 
-const ST = (S.stk ||= { hasil: null, proses: false, nama: '', err: '', suaraDetik: null });
+const ST = (S.stk ||= { hasil: null, proses: false, nama: '', err: '', suaraDetik: null, maksMB: 0 });
 const stDetik = (v) => String(v).replace('.', ',');
 async function stMuatPengaturan() {
-  try { ST.suaraDetik = (await api('/api/stiker/pengaturan')).suaraDetik; if (S.view === 'stiker') viewStiker(); } catch { /* pakai tampilan tanpa angka */ }
+  try { Object.assign(ST, await api('/api/stiker/pengaturan')); if (S.view === 'stiker') viewStiker(); } catch { /* pakai tampilan tanpa angka */ }
 }
 const stDataUrl = (b64, mime) => `data:${mime};base64,${b64}`;
 
@@ -17,9 +17,12 @@ function viewStiker() {
     </ul>
     <form class="stk-atur" id="stkAtur">
       <label class="field"><span>Durasi suara stiker</span>
-        <span class="stk-atur-baris"><input type="number" name="suaraDetik" min="1" max="60" step="0.1" required value="${ST.suaraDetik ?? ''}" placeholder="9,9" aria-describedby="stkAturKet"> detik
-          <button class="btn btn-secondary btn-sm"><i class="ph ph-floppy-disk"></i>Simpan</button></span></label>
-      <small class="muted" id="stkAturKet">Suara diambil dari awal video sepanjang ini. Batasnya ditentukan WhatsApp: kalau penerima melihat "Tidak bisa memutar suara stiker", turunkan (mis. 4,9). Pakai angka sedikit di bawah batas (9,9 bukan 10) karena format suara menambah beberapa milidetik. Berlaku juga untuk /stiker di WhatsApp.</small>
+        <span class="stk-atur-baris"><input type="number" name="suaraDetik" min="1" max="60" step="0.1" required value="${ST.suaraDetik ?? ''}" placeholder="9,9" aria-describedby="stkKetSuara"> detik</span></label>
+      <small class="muted" id="stkKetSuara">Suara diambil dari awal video sepanjang ini. Batasnya ditentukan WhatsApp: kalau penerima melihat "Tidak bisa memutar suara stiker", turunkan (mis. 4,9). Pakai angka sedikit di bawah batas (9,9 bukan 10) karena format suara menambah beberapa milidetik.</small>
+      <label class="field"><span>Batas ukuran stiker</span>
+        <select name="maksMB" aria-describedby="stkKetUkuran">${[[0, 'Tanpa batas (kualitas terbaik)'], [1, '1 MB (paling aman, lebih terkompres)'], [2, '2 MB'], [3, '3 MB'], [5, '5 MB']].map(([v, l]) => `<option value="${v}" ${Number(ST.maksMB) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <small class="muted" id="stkKetUkuran">Tanpa batas: gambar tidak dikompres berlebihan, 24 fps, file bisa beberapa MB. Kalau stiker tidak tampil di HP penerima, pilih 1 MB.</small>
+      <div class="stk-atur-simpan"><small class="muted">Berlaku untuk /stiker di WhatsApp dan menu ini.</small><button class="btn btn-secondary btn-sm"><i class="ph ph-floppy-disk"></i>Simpan pengaturan</button></div>
     </form>`;
   const unggah = `<div class="card"><div class="card-head"><h2><i class="ph ph-upload-simple"></i>Pilih video atau foto</h2></div>
       <label class="stk-drop ${ST.proses ? 'sibuk' : ''}" id="stkDrop">
@@ -49,7 +52,10 @@ function viewStiker() {
   if (ST.suaraDetik == null) stMuatPengaturan();
   $('#stkAtur').onsubmit = async (e) => {
     e.preventDefault();
-    try { ST.suaraDetik = (await api('/api/stiker/pengaturan', { method: 'PUT', body: { suaraDetik: Number(e.target.suaraDetik.value) } })).suaraDetik; toast(`Suara stiker sekarang ${stDetik(ST.suaraDetik)} detik.`); }
+    try {
+      Object.assign(ST, await api('/api/stiker/pengaturan', { method: 'PUT', body: { suaraDetik: Number(e.target.suaraDetik.value), maksMB: Number(e.target.maksMB.value) } }));
+      toast(`Disimpan: suara ${stDetik(ST.suaraDetik)} detik, ukuran ${ST.maksMB ? `maks. ${ST.maksMB} MB` : 'tanpa batas'}.`);
+    }
     catch (err) { toast(err.message, 'error'); }
   };
   const inp = $('#stkFile'); const drop = $('#stkDrop');

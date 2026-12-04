@@ -18,9 +18,11 @@ test('video bersuara → stiker animasi 512×512 utuh (tidak dipotong) + suara <
   const a = await buatStiker(path.join(d, 'a.mp4'));
   assert.equal(a.webp.subarray(8, 12).toString(), 'WEBP');
   assert.ok(a.webp.includes(Buffer.from('ANIM')), 'harus WebP animasi');
-  assert.ok(a.webp.length <= MAKS_STIKER);
-  const fps = (a.webp.toString('latin1').match(/ANMF/g) || []).length / 10;
-  assert.ok(fps >= 20, `gerakan harus halus: ${fps} fps`); // video 10 detik sederhana → ±24 fps
+  const fpsDari = (w) => (w.toString('latin1').match(/ANMF/g) || []).length / 10;
+  assert.equal(fpsDari(a.webp), 24); // default tanpa batas ukuran: 24 fps, kualitas tinggi
+  const satuMB = await buatStiker(path.join(d, 'a.mp4'), { maksMB: 1 }); // admin memilih batas 1 MB
+  assert.ok(satuMB.webp.length <= MAKS_STIKER);
+  assert.ok(fpsDari(satuMB.webp) >= 20, `gerakan harus halus: ${fpsDari(satuMB.webp)} fps`);
   // kanvas VP8X selalu 512×512 (resolusi penuh, tidak diperkecil)
   assert.deepEqual([a.webp.readUIntLE(24, 3) + 1, a.webp.readUIntLE(27, 3) + 1], [512, 512]);
   assert.equal(a.ogg.subarray(0, 4).toString(), 'OggS');
@@ -77,4 +79,12 @@ test('pengaturan durasi suara stiker: default 9,9, rentang 1–60', () => {
   assert.equal(suaraDetikDari(isi({ suaraDetik: 4.9 })), 4.9);
   assert.equal(suaraDetikDari(isi({ suaraDetik: 0 })), 9.9);
   assert.equal(suaraDetikDari(isi({ suaraDetik: 61 })), 9.9);
+});
+
+test('pengaturan stiker: default tanpa batas ukuran, pilihan dikenal saja', () => {
+  const { pengaturanStiker } = require('../src/stiker');
+  const isi = (v) => ({ getSetting: () => v });
+  assert.deepEqual(pengaturanStiker(isi(undefined)), { suaraDetik: 9.9, maksMB: 0 });
+  assert.deepEqual(pengaturanStiker(isi({ suaraDetik: 4.9, maksMB: 2 })), { suaraDetik: 4.9, maksMB: 2 });
+  assert.equal(pengaturanStiker(isi({ maksMB: 7 })).maksMB, 0);
 });

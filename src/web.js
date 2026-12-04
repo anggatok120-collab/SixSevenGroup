@@ -13,7 +13,7 @@ const { hashPassword: hp } = require('./auth');
 const { ROLES, hashPassword, checkPassword, makeToken, readToken, bootstrapAdmin, pwVer } = require('./auth');
 const { getSettings, validate } = require('./settings');
 const { BUILDERS } = require('./messages');
-const { buatStiker, antre, suaraDetikDari, MAKS_MASUK } = require('./stiker');
+const { buatStiker, antre, pengaturanStiker, UKURAN_MB, MAKS_MASUK } = require('./stiker');
 const os = require('os');
 const { normalWa, redeemLoginToken } = require('./walogin');
 const { DEFAULT_DIR, NAME_RE, listBackups, backupNow } = require('./backup');
@@ -966,7 +966,7 @@ function createWeb(db, { password, cfg, bot: botIn = noBot, secret, backupDir = 
     const file = path.join(os.tmpdir(), `stiker-web-${crypto.randomBytes(6).toString('hex')}`);
     fs.writeFileSync(file, req.body);
     try {
-      const r = await antre(() => buatStiker(file, { video, suaraDetik: suaraDetikDari(db) }));
+      const r = await antre(() => buatStiker(file, { video, ...pengaturanStiker(db) }));
       bersihkanStiker();
       const id = crypto.randomBytes(8).toString('hex');
       hasilStiker.set(id, { r, at: Date.now() });
@@ -978,13 +978,16 @@ function createWeb(db, { password, cfg, bot: botIn = noBot, secret, backupDir = 
     } finally { fs.rmSync(file, { force: true }); }
   });
   // Durasi suara stiker (admin): berlaku untuk /stiker di WA dan menu web.
-  app.get('/api/stiker/pengaturan', admin, (req, res) => res.json({ suaraDetik: suaraDetikDari(db) }));
+  app.get('/api/stiker/pengaturan', admin, (req, res) => res.json(pengaturanStiker(db)));
   app.put('/api/stiker/pengaturan', admin, (req, res) => {
-    const v = Math.round(Number(req.body?.suaraDetik) * 10) / 10;
+    const lama = pengaturanStiker(db);
+    const v = req.body?.suaraDetik === undefined ? lama.suaraDetik : Math.round(Number(req.body.suaraDetik) * 10) / 10;
     if (!(v >= 1 && v <= 60)) return bad(res, 'Durasi suara harus 1–60 detik');
-    db.setSetting('stiker', { ...(db.getSetting('stiker') || {}), suaraDetik: v });
-    catat(req, 'ubah', 'stiker', `Durasi suara stiker ${v} detik`);
-    res.json({ suaraDetik: v });
+    const m = req.body?.maksMB === undefined ? lama.maksMB : Number(req.body.maksMB);
+    if (!UKURAN_MB.includes(m)) return bad(res, 'Batas ukuran stiker tidak dikenal');
+    db.setSetting('stiker', { ...(db.getSetting('stiker') || {}), suaraDetik: v, maksMB: m });
+    catat(req, 'ubah', 'stiker', `Suara ${v} detik, batas ukuran ${m ? `${m} MB` : 'tanpa batas'}`);
+    res.json(pengaturanStiker(db));
   });
   app.post('/api/stiker/:id/kirim', admin, async (req, res) => {
     const h = hasilStiker.get(String(req.params.id));

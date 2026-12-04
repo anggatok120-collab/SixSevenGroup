@@ -1299,3 +1299,5 @@ input[type="date"], input[type="time"], input[type="datetime-local"] { font-fami
 .stk-atur-baris { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .stk-atur-baris input { width: 110px; }
 .stk-atur small { font-size: 12.5px; line-height: 1.5; }
+.stk-atur-simpan { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; margin-top: 4px; }
+.stk-atur select { width: 100%; }

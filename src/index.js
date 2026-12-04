@@ -20,7 +20,7 @@ const { ymd } = require('./jadwal');
 const { buatLaporan } = require('./laporan');
 const { qrSvg } = require('./qrsvg');
 const { sudahTertaut, sesiRusak } = require('./sesi');
-const { buatStiker, antre, jumlahAntre, pembatas, cariMedia, suaraDetikDari, MAKS_MASUK } = require('./stiker');
+const { buatStiker, antre, jumlahAntre, pembatas, cariMedia, suaraDetikDari, pengaturanStiker, MAKS_MASUK } = require('./stiker');
 const { kirimStikerBersuara } = require('./stikersuara'); // juga memperluas encode/decode StickerMessage (field audio)
 const os = require('os');
 const { grupTujuan, simpanGrup, kirimKeSemua, gabungHasilPolling } = require('./grup');
@@ -226,7 +226,7 @@ async function prosesStiker(m) {
     fs.writeFileSync(file, buf);
     try {
       if (media.video && Number(media.isi.seconds || 0) > 30) await reaksi('🎬'); // video panjang: tanda masih diproses
-      const r = await buatStiker(file, { video: media.video, suaraDetik: suaraDetikDari(db) });
+      const r = await buatStiker(file, { video: media.video, ...pengaturanStiker(db) });
       r.menempel = await kirimHasilStiker(ke, r, m);
       catatStiker('terkirim', r, diGrupJid(m.key.remoteJid) ? 'grup' : 'pribadi');
       log.info({ animasi: r.animasi, suara: !!r.ogg, menempel: r.menempel, kb: Math.round(r.webp.length / 1024) }, 'stiker dibuat');
