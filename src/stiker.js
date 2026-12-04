@@ -16,10 +16,13 @@ function suaraDetikDari(db) {
   const v = Number(db?.getSetting?.('stiker')?.suaraDetik);
   return v >= 1 && v <= 60 ? v : SUARA_DETIK;
 }
-const FPS_MAKS = 15;
-// Resolusi tetap 512; yang diturunkan dulu kualitas & jumlah frame. Video panjang → fps lebih rendah (tetap utuh).
-const TAHAP = [{ frame: 225, q: 55 }, { frame: 180, q: 50 }, { frame: 150, q: 45 }, { frame: 120, q: 40 }, { frame: 100, q: 35 },
-  { frame: 80, q: 30 }, { frame: 60, q: 25 }, { frame: 45, q: 20 }, { frame: 30, q: 15 }, { frame: 30, q: 10, sisi: 384 }];
+const FPS_MAKS = 24;
+// Resolusi tetap 512. Urutan: gerakan halus dulu (fps tinggi), turunkan kualitas per frame, baru fps.
+// Video panjang otomatis memakai fps lebih rendah karena frame dibagi rata ke seluruh durasi (tetap utuh).
+const TAHAP = [{ frame: 240, q: 50 }, { frame: 240, q: 35 }, { frame: 240, q: 25 }, { frame: 200, q: 22 }, { frame: 200, q: 15 },
+  { frame: 160, q: 15 }, { frame: 120, q: 12 }, { frame: 90, q: 10 }, { frame: 60, q: 10 }, { frame: 40, q: 10 }, { frame: 30, q: 10, sisi: 384 }];
+// Perkiraan ukuran relatif terhadap kualitas (diukur: q50 → 1, q30 → ±0,75, q15 → ±0,6).
+const faktorQ = (q) => 0.45 + 0.011 * q;
 
 const ffmpeg = (args, timeout = 120000) => new Promise((resolve, reject) => {
   execFile('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { timeout: Math.round(timeout), maxBuffer: 4 * 1024 * 1024 }, (err, _out, stderr) => {
@@ -62,9 +65,10 @@ async function buatStiker(file, { video = true, suaraDetik = SUARA_DETIK } = {})
           '-loop', '0', '-q:v', String(t.q), '-compression_level', '3', webp], waktu); // level 6 ±15× lebih lambat, ukuran hampir sama
         hasil = fs.readFileSync(webp);
         if (hasil.length <= MAKS_STIKER) break;
-        // Lompati tahap yang jelas masih kebesaran (ukuran ± sebanding jumlah frame) supaya tidak encode berkali-kali.
-        const cukup = Math.min(t.frame, Math.ceil(panjang * FPS_MAKS)) * (MAKS_STIKER / hasil.length);
-        while (i + 2 < TAHAP.length && TAHAP[i + 1].frame > cukup) i++;
+        // Lompati tahap yang jelas masih kebesaran (ukuran ≈ jumlah frame × faktor kualitas) supaya tidak encode berkali-kali.
+        const nFrame = (x) => Math.min(x.frame, Math.ceil(panjang * FPS_MAKS));
+        const kira = (x) => hasil.length * (nFrame(x) / nFrame(t)) * (faktorQ(x.q) / faktorQ(t.q)) * ((x.sisi || 512) / (t.sisi || 512)) ** 2;
+        while (i + 2 < TAHAP.length && kira(TAHAP[i + 1]) > MAKS_STIKER * 1.05) i++;
       }
       if (hasil.length > MAKS_STIKER) throw new Error('gambar videonya terlalu ramai untuk batas ukuran stiker WhatsApp');
     }

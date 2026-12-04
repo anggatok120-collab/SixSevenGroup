@@ -19,6 +19,8 @@ test('video bersuara → stiker animasi 512×512 utuh (tidak dipotong) + suara <
   assert.equal(a.webp.subarray(8, 12).toString(), 'WEBP');
   assert.ok(a.webp.includes(Buffer.from('ANIM')), 'harus WebP animasi');
   assert.ok(a.webp.length <= MAKS_STIKER);
+  const fps = (a.webp.toString('latin1').match(/ANMF/g) || []).length / 10;
+  assert.ok(fps >= 20, `gerakan harus halus: ${fps} fps`); // video 10 detik sederhana → ±24 fps
   // kanvas VP8X selalu 512×512 (resolusi penuh, tidak diperkecil)
   assert.deepEqual([a.webp.readUIntLE(24, 3) + 1, a.webp.readUIntLE(27, 3) + 1], [512, 512]);
   assert.equal(a.ogg.subarray(0, 4).toString(), 'OggS');
