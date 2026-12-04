@@ -86,12 +86,12 @@ test('pengaturan durasi suara stiker: default 9,9, rentang 1–60', () => {
   assert.equal(suaraDetikDari(isi({ suaraDetik: 61 })), 9.9);
 });
 
-test('pengaturan stiker: default tanpa batas ukuran, pilihan dikenal saja', () => {
+test('pengaturan stiker: default 1 MB, pilihan dikenal saja', () => {
   const { pengaturanStiker } = require('../src/stiker');
   const isi = (v) => ({ getSetting: () => v });
-  assert.deepEqual(pengaturanStiker(isi(undefined)), { suaraDetik: 9.9, maksMB: 0, fps: 24, sisi: 512 });
-  assert.deepEqual(pengaturanStiker(isi({ suaraDetik: 4.9, maksMB: 2, fps: 60, sisi: 384 })), { suaraDetik: 4.9, maksMB: 2, fps: 60, sisi: 384 });
+  assert.deepEqual(pengaturanStiker(isi(undefined)), { suaraDetik: 9.9, maksMB: 1, fps: 24, sisi: 512 });
+  assert.deepEqual(pengaturanStiker(isi({ suaraDetik: 4.9, maksMB: 0.5, fps: 60, sisi: 384 })), { suaraDetik: 4.9, maksMB: 0.5, fps: 60, sisi: 384 });
   assert.deepEqual([pengaturanStiker(isi({ fps: 120 })).fps, pengaturanStiker(isi({ sisi: 1024 })).sisi], [24, 512]); // di luar pilihan → default
-  assert.equal(pengaturanStiker(isi({ maksMB: 7 })).maksMB, 0);
-  assert.deepEqual([0.5, 8, 10].map((m) => pengaturanStiker(isi({ maksMB: m })).maksMB), [0.5, 8, 10]);
+  // >1 MB tidak bergerak di HP: pengaturan lama tanpa batas / 2–10 MB jadi 1 MB
+  assert.deepEqual([0, 2, 10, 7].map((m) => pengaturanStiker(isi({ maksMB: m })).maksMB), [1, 1, 1, 1]);
 });

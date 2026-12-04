@@ -8,7 +8,8 @@ const { execFile } = require('child_process');
 // Gambar video TIDAK dipotong dan TIDAK di-crop: seluruh durasi dipakai, diperkecil ke 512×512 dengan latar transparan.
 // Suara stiker dibatasi WhatsApp (dari server, 1–60 dtk; suara 10,0065 dtk pernah ditolak). Durasinya bisa diatur admin di web.
 const MAKS_STIKER = 1000 * 1024;         // batas saat admin memilih "1 MB"
-const UKURAN_MB = [0, 0.5, 1, 2, 3, 5, 8, 10]; // pilihan batas ukuran stiker; 0 = tanpa batas (kualitas tinggi tetap)
+// Stiker > ±1 MB tidak bergerak di HP (WhatsApp hanya menampilkan frame pertama), jadi pilihan maks. 1 MB.
+const UKURAN_MB = [0.5, 1];
 const Q_TANPA_BATAS = 80;
 const FRAME_TANPA_BATAS = 1440;          // ±24 dtk × 60 fps / 60 dtk × 24 fps: lebih panjang → fps lebih rendah (menjaga VPS)
 // Pilihan admin. Resolusi maks. 512: STICKER_DIMENSION di WhatsApp (pembuat stiker resminya juga 512×512).
@@ -18,12 +19,12 @@ const PILIHAN_SISI = [512, 384, 256];
 const MAKS_MASUK = 100 * 1024 * 1024;    // batas video WhatsApp biasa; menjaga VPS
 const DETIK = 30;                        // dipakai kalau durasi tidak terbaca
 const SUARA_DETIK = 9.9;                 // default; < 10 dtk karena Opus menambah padding beberapa ms
-/** Pengaturan stiker dari admin: durasi suara & batas ukuran (MB, 0 = tanpa batas; default tanpa batas). */
+/** Pengaturan stiker dari admin: durasi suara, batas ukuran (MB, default 1), fps, resolusi. */
 function pengaturanStiker(db) {
   const m = Number(db?.getSetting?.('stiker')?.maksMB);
   const st = db?.getSetting?.('stiker') || {};
   return {
-    suaraDetik: suaraDetikDari(db), maksMB: UKURAN_MB.includes(m) ? m : 0,
+    suaraDetik: suaraDetikDari(db), maksMB: UKURAN_MB.includes(m) ? m : 1, // pengaturan lama (tanpa batas / >1 MB) → 1 MB
     fps: PILIHAN_FPS.includes(Number(st.fps)) ? Number(st.fps) : 24, sisi: PILIHAN_SISI.includes(Number(st.sisi)) ? Number(st.sisi) : 512,
   };
 }
