@@ -35,10 +35,10 @@ if (!SM.__audioDiperluas) {
 }
 
 /** Kirim stiker animasi dengan audio menempel (satu pesan). */
-async function kirimStikerBersuara(sock, jid, { webp, ogg, detikSuara }, { quoted } = {}) {
+async function kirimStikerBersuara(sock, jid, { webp, ogg, detikSuara, sisi = 512 }, { quoted } = {}) {
   const upload = sock.waUploadToServer;
   const audio = await prepareWAMessageMedia({ audio: ogg, mimetype: 'audio/ogg; codecs=opus', seconds: detikSuara }, { upload });
-  const stiker = await prepareWAMessageMedia({ sticker: webp, isAnimated: true, width: 512, height: 512 }, { upload });
+  const stiker = await prepareWAMessageMedia({ sticker: webp, isAnimated: true, width: sisi, height: sisi }, { upload });
   const msg = generateWAMessageFromContent(jid, stiker, { quoted, userJid: sock.user.id });
   msg.message.stickerMessage.audioMessage = audio.audioMessage;
   await sock.relayMessage(jid, msg.message, { messageId: msg.key.id });
