@@ -2,7 +2,7 @@
    Dimuat setelah app.js, fitur.js, dan praktikum.js. */
 'use strict';
 
-const ST = (S.stk ||= { hasil: null, proses: false, nama: '', err: '', suaraDetik: null, maksMB: 0 });
+const ST = (S.stk ||= { hasil: null, proses: false, nama: '', err: '', suaraDetik: null, maksMB: 0, fps: 24, sisi: 512 });
 const stDetik = (v) => String(v).replace('.', ',');
 async function stMuatPengaturan() {
   try { Object.assign(ST, await api('/api/stiker/pengaturan')); if (S.view === 'stiker') viewStiker(); } catch { /* pakai tampilan tanpa angka */ }
@@ -19,9 +19,16 @@ function viewStiker() {
       <label class="field"><span>Durasi suara stiker</span>
         <span class="stk-atur-baris"><input type="number" name="suaraDetik" min="1" max="60" step="0.1" required value="${ST.suaraDetik ?? ''}" placeholder="9,9" aria-describedby="stkKetSuara"> detik</span></label>
       <small class="muted" id="stkKetSuara">Suara diambil dari awal video sepanjang ini. Batasnya ditentukan WhatsApp: kalau penerima melihat "Tidak bisa memutar suara stiker", turunkan (mis. 4,9). Pakai angka sedikit di bawah batas (9,9 bukan 10) karena format suara menambah beberapa milidetik.</small>
+      <div class="grid2">
+        <label class="field"><span>Frame rate (gerakan)</span>
+          <select name="fps" aria-describedby="stkKetGambar">${[[15, '15 fps (ringan)'], [24, '24 fps (halus)'], [30, '30 fps (sangat halus)'], [60, '60 fps (paling halus)']].map(([v, l]) => `<option value="${v}" ${Number(ST.fps) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="field"><span>Resolusi</span>
+          <select name="sisi" aria-describedby="stkKetGambar">${[[512, '512×512 (maks.)'], [384, '384×384'], [256, '256×256 (ringan)']].map(([v, l]) => `<option value="${v}" ${Number(ST.sisi) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      </div>
+      <small class="muted" id="stkKetGambar">512×512 adalah ukuran stiker WhatsApp (pembuat stiker resminya juga 512), lebih besar tidak didukung. fps tidak melebihi fps video aslinya (biasanya 30). fps tinggi = file lebih besar & proses lebih lama.</small>
       <label class="field"><span>Batas ukuran stiker</span>
         <select name="maksMB" aria-describedby="stkKetUkuran">${[[0, 'Tanpa batas (kualitas terbaik)'], [1, '1 MB (paling aman, lebih terkompres)'], [2, '2 MB'], [3, '3 MB'], [5, '5 MB']].map(([v, l]) => `<option value="${v}" ${Number(ST.maksMB) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <small class="muted" id="stkKetUkuran">Tanpa batas: gambar tidak dikompres berlebihan, 24 fps, file bisa beberapa MB. Kalau stiker tidak tampil di HP penerima, pilih 1 MB.</small>
+      <small class="muted" id="stkKetUkuran">Tanpa batas: gambar tidak dikompres berlebihan, fps & resolusi sesuai pilihan di atas, file bisa beberapa MB. Kalau stiker tidak tampil di HP penerima, pilih 1 MB.</small>
       <div class="stk-atur-simpan"><small class="muted">Berlaku untuk /stiker di WhatsApp dan menu ini.</small><button class="btn btn-secondary btn-sm"><i class="ph ph-floppy-disk"></i>Simpan pengaturan</button></div>
     </form>`;
   const unggah = `<div class="card"><div class="card-head"><h2><i class="ph ph-upload-simple"></i>Pilih video atau foto</h2></div>
@@ -53,8 +60,8 @@ function viewStiker() {
   $('#stkAtur').onsubmit = async (e) => {
     e.preventDefault();
     try {
-      Object.assign(ST, await api('/api/stiker/pengaturan', { method: 'PUT', body: { suaraDetik: Number(e.target.suaraDetik.value), maksMB: Number(e.target.maksMB.value) } }));
-      toast(`Disimpan: suara ${stDetik(ST.suaraDetik)} detik, ukuran ${ST.maksMB ? `maks. ${ST.maksMB} MB` : 'tanpa batas'}.`);
+      Object.assign(ST, await api('/api/stiker/pengaturan', { method: 'PUT', body: { suaraDetik: Number(e.target.suaraDetik.value), maksMB: Number(e.target.maksMB.value), fps: Number(e.target.fps.value), sisi: Number(e.target.sisi.value) } }));
+      toast(`Disimpan: ${ST.fps} fps, ${ST.sisi}px, suara ${stDetik(ST.suaraDetik)} detik, ukuran ${ST.maksMB ? `maks. ${ST.maksMB} MB` : 'tanpa batas'}.`);
     }
     catch (err) { toast(err.message, 'error'); }
   };

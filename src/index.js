@@ -194,7 +194,7 @@ async function kirimHasilStiker(ke, r, quoted) {
     catch (err) { log.warn({ err }, 'stiker bersuara gagal, kirim stiker + voice note'); }
   }
   if (!bersuara) {
-    await sock.sendMessage(ke, { sticker: r.webp, isAnimated: r.animasi, width: 512, height: 512 }, quoted ? { quoted } : undefined); // tanpa isAnimated, WA menampilkan frame pertama saja
+    await sock.sendMessage(ke, { sticker: r.webp, isAnimated: r.animasi, width: r.sisi || 512, height: r.sisi || 512 }, quoted ? { quoted } : undefined); // tanpa isAnimated, WA menampilkan frame pertama saja
     if (r.ogg) await sock.sendMessage(ke, { audio: r.ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true });
   }
   return bersuara;

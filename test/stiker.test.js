@@ -20,6 +20,11 @@ test('video bersuara → stiker animasi 512×512 utuh (tidak dipotong) + suara <
   assert.ok(a.webp.includes(Buffer.from('ANIM')), 'harus WebP animasi');
   const fpsDari = (w) => (w.toString('latin1').match(/ANMF/g) || []).length / 10;
   assert.equal(fpsDari(a.webp), 24); // default tanpa batas ukuran: 24 fps, kualitas tinggi
+  // pilihan fps & resolusi: 60 fps pada video 30 fps dibatasi fps asli; resolusi 384 → kanvas 384
+  const f60 = await buatStiker(path.join(d, 'a.mp4'), { fps: 60, sisi: 384 });
+  assert.equal(fpsDari(f60.webp), 30);
+  assert.deepEqual([f60.webp.readUIntLE(24, 3) + 1, f60.webp.readUIntLE(27, 3) + 1, f60.sisi], [384, 384, 384]);
+  assert.equal(fpsDari((await buatStiker(path.join(d, 'a.mp4'), { fps: 15 })).webp), 15);
   const satuMB = await buatStiker(path.join(d, 'a.mp4'), { maksMB: 1 }); // admin memilih batas 1 MB
   assert.ok(satuMB.webp.length <= MAKS_STIKER);
   assert.ok(fpsDari(satuMB.webp) >= 20, `gerakan harus halus: ${fpsDari(satuMB.webp)} fps`);
@@ -84,7 +89,8 @@ test('pengaturan durasi suara stiker: default 9,9, rentang 1–60', () => {
 test('pengaturan stiker: default tanpa batas ukuran, pilihan dikenal saja', () => {
   const { pengaturanStiker } = require('../src/stiker');
   const isi = (v) => ({ getSetting: () => v });
-  assert.deepEqual(pengaturanStiker(isi(undefined)), { suaraDetik: 9.9, maksMB: 0 });
-  assert.deepEqual(pengaturanStiker(isi({ suaraDetik: 4.9, maksMB: 2 })), { suaraDetik: 4.9, maksMB: 2 });
+  assert.deepEqual(pengaturanStiker(isi(undefined)), { suaraDetik: 9.9, maksMB: 0, fps: 24, sisi: 512 });
+  assert.deepEqual(pengaturanStiker(isi({ suaraDetik: 4.9, maksMB: 2, fps: 60, sisi: 384 })), { suaraDetik: 4.9, maksMB: 2, fps: 60, sisi: 384 });
+  assert.deepEqual([pengaturanStiker(isi({ fps: 120 })).fps, pengaturanStiker(isi({ sisi: 1024 })).sisi], [24, 512]); // di luar pilihan → default
   assert.equal(pengaturanStiker(isi({ maksMB: 7 })).maksMB, 0);
 });
