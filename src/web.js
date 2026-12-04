@@ -990,7 +990,7 @@ function createWeb(db, { password, cfg, bot: botIn = noBot, secret, backupDir = 
     const sisi = req.body?.sisi === undefined ? lama.sisi : Number(req.body.sisi);
     if (!PILIHAN_SISI.includes(sisi)) return bad(res, 'Pilihan resolusi tidak dikenal');
     db.setSetting('stiker', { ...(db.getSetting('stiker') || {}), suaraDetik: v, maksMB: m, fps: f, sisi });
-    catat(req, 'ubah', 'stiker', `Suara ${v} dtk, ${f} fps, ${sisi}px, ukuran ${m ? `${m} MB` : 'tanpa batas'}`);
+    catat(req, 'ubah', 'stiker', `Suara ${v} dtk, ${f} fps, ${sisi}px, ukuran ${m ? (m < 1 ? `${m * 1000} KB` : `${m} MB`) : 'tanpa batas'}`);
     res.json(pengaturanStiker(db));
   });
   app.post('/api/stiker/:id/kirim', admin, async (req, res) => {

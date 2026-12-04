@@ -93,4 +93,5 @@ test('pengaturan stiker: default tanpa batas ukuran, pilihan dikenal saja', () =
   assert.deepEqual(pengaturanStiker(isi({ suaraDetik: 4.9, maksMB: 2, fps: 60, sisi: 384 })), { suaraDetik: 4.9, maksMB: 2, fps: 60, sisi: 384 });
   assert.deepEqual([pengaturanStiker(isi({ fps: 120 })).fps, pengaturanStiker(isi({ sisi: 1024 })).sisi], [24, 512]); // di luar pilihan → default
   assert.equal(pengaturanStiker(isi({ maksMB: 7 })).maksMB, 0);
+  assert.deepEqual([0.5, 8, 10].map((m) => pengaturanStiker(isi({ maksMB: m })).maksMB), [0.5, 8, 10]);
 });

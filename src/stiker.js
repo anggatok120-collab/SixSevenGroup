@@ -8,7 +8,7 @@ const { execFile } = require('child_process');
 // Gambar video TIDAK dipotong dan TIDAK di-crop: seluruh durasi dipakai, diperkecil ke 512×512 dengan latar transparan.
 // Suara stiker dibatasi WhatsApp (dari server, 1–60 dtk; suara 10,0065 dtk pernah ditolak). Durasinya bisa diatur admin di web.
 const MAKS_STIKER = 1000 * 1024;         // batas saat admin memilih "1 MB"
-const UKURAN_MB = [0, 1, 2, 3, 5];       // pilihan batas ukuran stiker; 0 = tanpa batas (kualitas tinggi tetap)
+const UKURAN_MB = [0, 0.5, 1, 2, 3, 5, 8, 10]; // pilihan batas ukuran stiker; 0 = tanpa batas (kualitas tinggi tetap)
 const Q_TANPA_BATAS = 80;
 const FRAME_TANPA_BATAS = 1440;          // ±24 dtk × 60 fps / 60 dtk × 24 fps: lebih panjang → fps lebih rendah (menjaga VPS)
 // Pilihan admin. Resolusi maks. 512: STICKER_DIMENSION di WhatsApp (pembuat stiker resminya juga 512×512).
@@ -101,7 +101,7 @@ async function buatStiker(file, { video = true, suaraDetik = SUARA_DETIK, maksMB
         const kira = (x) => hasil.length * (nFrame(x) / nFrame(t)) * (faktorQ(x.q) / faktorQ(t.q)) * (x.sisi ? 0.5625 : 1) / (t.sisi ? 0.5625 : 1);
         while (i + 2 < TAHAP.length && kira(TAHAP[i + 1]) > maks * 1.05) i++;
       }
-      if (maks && hasil.length > maks) throw new Error(`gambar videonya terlalu ramai untuk batas ukuran stiker ${maksMB} MB`);
+      if (maks && hasil.length > maks) throw new Error(`gambar videonya terlalu ramai untuk batas ukuran stiker ${maksMB < 1 ? `${maksMB * 1000} KB` : `${maksMB} MB`}`);
     }
     let ogg = null; let detikSuara = 0; let suaraTerpotong = false;
     if (video) {
