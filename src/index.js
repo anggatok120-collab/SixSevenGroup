@@ -197,6 +197,8 @@ async function kirimHasilStiker(ke, r, quoted) {
     await sock.sendMessage(ke, { sticker: r.webp, isAnimated: r.animasi, width: r.sisi || 512, height: r.sisi || 512 }, quoted ? { quoted } : undefined); // tanpa isAnimated, WA menampilkan frame pertama saja
     if (r.ogg) await sock.sendMessage(ke, { audio: r.ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true });
   }
+  // Stiker dibatasi WhatsApp ±1 MB (pasti terkompres): susulkan video aslinya, tanpa dikompres ulang.
+  if (r.videoAsli) await sock.sendMessage(ke, { video: r.videoAsli, mimetype: 'video/mp4', caption: '🎬 Video asli (kualitas penuh)' }, quoted ? { quoted } : undefined);
   return bersuara;
 }
 /** Catatan untuk riwayat Status Bot & laporan harian. */
@@ -209,7 +211,7 @@ async function prosesStiker(m) {
   const balas = (text) => sock.sendMessage(ke, { text }, { quoted: m });
   const reaksi = (text) => sock.sendMessage(m.key.remoteJid, { react: { text, key: m.key } }).catch(() => {}); // pengingat proses di pesan pengirim
   const media = cariMedia(m.message);
-  if (!media) return balas(`🎞️ *Buat stiker*\nKirim video/foto dengan caption */stiker*, atau balas video/foto dengan */stiker*.\n\nGambar video dipakai utuh (tidak dipotong, tidak di-crop). Suaranya ikut di stiker (${String(suaraDetikDari(db)).replace('.', ',')} detik pertama, batas WhatsApp). Ketuk ikon speaker untuk memutar.`);
+  if (!media) return balas(`🎞️ *Buat stiker*\nKirim video/foto dengan caption */stiker*, atau balas video/foto dengan */stiker*.\n\nStiker berisi awal video dengan suaranya (${String(suaraDetikDari(db)).replace('.', ',')} detik pertama, batas WhatsApp; ketuk ikon speaker untuk memutar), lalu video aslinya dikirim utuh dengan kualitas penuh.`);
   if (Number(media.isi.fileLength || 0) > MAKS_MASUK) return balas('❌ File terlalu besar (maks. 100 MB, batas video WhatsApp).');
   const siapa = nomorPengirim(m.key)[0] || m.key.participant || m.key.remoteJid;
   const tunggu = batasStiker(siapa);
@@ -227,6 +229,7 @@ async function prosesStiker(m) {
     try {
       if (media.video && Number(media.isi.seconds || 0) > 30) await reaksi('🎬'); // video panjang: tanda masih diproses
       const r = await buatStiker(file, { video: media.video, ...pengaturanStiker(db) });
+      if (media.video) r.videoAsli = buf; // video WA selalu mp4
       r.menempel = await kirimHasilStiker(ke, r, m);
       catatStiker('terkirim', r, diGrupJid(m.key.remoteJid) ? 'grup' : 'pribadi');
       log.info({ animasi: r.animasi, suara: !!r.ogg, menempel: r.menempel, kb: Math.round(r.webp.length / 1024) }, 'stiker dibuat');
