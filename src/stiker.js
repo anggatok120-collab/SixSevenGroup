@@ -16,8 +16,6 @@ const FRAME_TANPA_BATAS = 1440;          // ±24 dtk × 60 fps / 60 dtk × 24 fp
 // fps tidak dibatasi WhatsApp; di atas fps video asli hanya menggandakan frame, jadi dibatasi fps sumber.
 const PILIHAN_FPS = [15, 24, 30, 60];
 const PILIHAN_SISI = [512, 384, 256];
-// Durasi animasi: 1 MB untuk 15 dtk pasti burik, untuk 5 dtk jauh lebih tajam. 0 = ikut durasi suara (default), -1 = video utuh.
-const PILIHAN_ANIMASI = [0, 3, 5, 7, 10, -1];
 const MAKS_MASUK = 100 * 1024 * 1024;    // batas video WhatsApp biasa; menjaga VPS
 const DETIK = 30;                        // dipakai kalau durasi tidak terbaca
 const SUARA_DETIK = 9.9;                 // default; < 10 dtk karena Opus menambah padding beberapa ms
@@ -25,11 +23,8 @@ const SUARA_DETIK = 9.9;                 // default; < 10 dtk karena Opus menamb
 function pengaturanStiker(db) {
   const m = Number(db?.getSetting?.('stiker')?.maksMB);
   const st = db?.getSetting?.('stiker') || {};
-  const animasi = PILIHAN_ANIMASI.includes(Number(st.animasi)) ? Number(st.animasi) : 0;
-  const suaraDetik = suaraDetikDari(db);
   return {
-    suaraDetik, animasi, animasiDetik: animasi === 0 ? suaraDetik : Math.max(animasi, 0), // animasiDetik 0 = utuh
-    maksMB: UKURAN_MB.includes(m) ? m : 1, // pengaturan lama (tanpa batas / >1 MB) → 1 MB
+    suaraDetik: suaraDetikDari(db), maksMB: UKURAN_MB.includes(m) ? m : 1, // pengaturan lama (tanpa batas / >1 MB) → 1 MB
     fps: PILIHAN_FPS.includes(Number(st.fps)) ? Number(st.fps) : 24, sisi: PILIHAN_SISI.includes(Number(st.sisi)) ? Number(st.sisi) : 512,
   };
 }
@@ -76,13 +71,10 @@ const fpsSumber = (file) => new Promise((resolve) => {
  * Buat stiker dari file video/foto. Hasil: { webp: Buffer, ogg: Buffer|null, animasi: boolean }.
  * ogg null kalau video tidak punya suara (atau input berupa foto).
  */
-async function buatStiker(file, { video = true, suaraDetik = SUARA_DETIK, maksMB = 0, fps: fpsPilih = FPS_MAKS, sisi = 512, animasiDetik = 0 } = {}) {
+async function buatStiker(file, { video = true, suaraDetik = SUARA_DETIK, maksMB = 0, fps: fpsPilih = FPS_MAKS, sisi = 512 } = {}) {
   const maks = maksMB > 0 ? maksMB * 1024 * 1024 : 0;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stiker-'));
-  const panjangAsli = video ? (await durasiAsli(file)) || DETIK : 0;
-  const animasiTerpotong = video && animasiDetik > 0 && panjangAsli > animasiDetik + 0.1;
-  const panjang = animasiTerpotong ? animasiDetik : panjangAsli;
-  const masuk = animasiTerpotong ? ['-t', String(animasiDetik), '-i', file] : ['-i', file]; // animasi = awal video sepanjang animasiDetik
+  const panjang = video ? (await durasiAsli(file)) || DETIK : 0;
   const waktu = Math.round(120000 + panjang * 3000); // video panjang butuh waktu lebih lama
   const fpsMaks = video ? Math.min(fpsPilih, (await fpsSumber(file)) || fpsPilih) : fpsPilih; // tidak melebihi fps video asli
   try {
@@ -94,14 +86,14 @@ async function buatStiker(file, { video = true, suaraDetik = SUARA_DETIK, maksMB
     } else {
       if (!maks) { // tanpa batas ukuran: kualitas tinggi tetap, 24 fps (frame dibagi rata kalau video sangat panjang)
         const fps = Math.min(fpsMaks, FRAME_TANPA_BATAS / panjang).toFixed(3);
-        await ffmpeg([...masuk, '-vf', `fps=${fps},${kotak(sisi)}`, '-an', '-c:v', 'libwebp_anim',
+        await ffmpeg(['-i', file, '-vf', `fps=${fps},${kotak(sisi)}`, '-an', '-c:v', 'libwebp_anim',
           '-loop', '0', '-q:v', String(Q_TANPA_BATAS), '-compression_level', '3', webp], waktu);
         hasil = fs.readFileSync(webp);
       }
       for (let i = 0; maks && i < TAHAP.length; i++) {
         const t = TAHAP[i];
         const fps = Math.min(fpsMaks, t.frame / panjang).toFixed(3); // seluruh video dibagi rata ke `frame` gambar
-        await ffmpeg([...masuk, '-vf', `fps=${fps},${kotak(sisi, t.sisi ? Math.round(sisi * 0.75) : sisi)}`, '-an', '-c:v', 'libwebp_anim',
+        await ffmpeg(['-i', file, '-vf', `fps=${fps},${kotak(sisi, t.sisi ? Math.round(sisi * 0.75) : sisi)}`, '-an', '-c:v', 'libwebp_anim',
           '-loop', '0', '-q:v', String(t.q), '-compression_level', '3', webp], waktu); // level 6 ±15× lebih lambat, ukuran hampir sama
         hasil = fs.readFileSync(webp);
         if (hasil.length <= maks) break;
@@ -118,11 +110,11 @@ async function buatStiker(file, { video = true, suaraDetik = SUARA_DETIK, maksMB
       // Tanpa stream audio, ffmpeg gagal dengan "does not contain any stream" → video bisu, tidak ada voice note.
       try { await ffmpeg(['-t', String(suaraDetik), '-i', file, '-vn', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '64000', out], waktu); ogg = fs.readFileSync(out); }
       catch { ogg = null; }
-      suaraTerpotong = !!ogg && panjangAsli > suaraDetik + 0.1;
+      suaraTerpotong = !!ogg && panjang > suaraDetik + 0.1;
       if (ogg && ogg.length < 1000) ogg = null; // sisa header saja: tidak ada suara
       if (ogg) detikSuara = await durasi(out);
     }
-    return { webp: hasil, ogg, detikSuara, animasi: video, detikVideo: Math.round(panjangAsli), detikAnimasi: Math.round(panjang * 10) / 10, animasiTerpotong, suaraTerpotong, sisi };
+    return { webp: hasil, ogg, detikSuara, animasi: video, detikVideo: Math.round(panjang), suaraTerpotong, sisi };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -159,4 +151,4 @@ function cariMedia(message) {
   return null;
 }
 
-module.exports = { buatStiker, antre, jumlahAntre, pembatas, cariMedia, suaraDetikDari, pengaturanStiker, UKURAN_MB, PILIHAN_FPS, PILIHAN_SISI, PILIHAN_ANIMASI, DETIK, MAKS_MASUK, MAKS_STIKER, SUARA_DETIK };
+module.exports = { buatStiker, antre, jumlahAntre, pembatas, cariMedia, suaraDetikDari, pengaturanStiker, UKURAN_MB, PILIHAN_FPS, PILIHAN_SISI, DETIK, MAKS_MASUK, MAKS_STIKER, SUARA_DETIK };

@@ -2,7 +2,7 @@
    Dimuat setelah app.js, fitur.js, dan praktikum.js. */
 'use strict';
 
-const ST = (S.stk ||= { hasil: null, proses: false, nama: '', err: '', suaraDetik: null, maksMB: 1, fps: 24, sisi: 512, animasi: 0 });
+const ST = (S.stk ||= { hasil: null, proses: false, nama: '', err: '', suaraDetik: null, maksMB: 1, fps: 24, sisi: 512 });
 const stDetik = (v) => String(v).replace('.', ',');
 async function stMuatPengaturan() {
   try { Object.assign(ST, await api('/api/stiker/pengaturan')); if (S.view === 'stiker') viewStiker(); } catch { /* pakai tampilan tanpa angka */ }
@@ -12,17 +12,13 @@ const stDataUrl = (b64, mime) => `data:${mime};base64,${b64}`;
 function viewStiker() {
   const h = ST.hasil;
   const info = `<ul class="stk-info">
-      <li><i class="ph ph-film-strip"></i><span>Stiker berisi <b>awal video</b> (durasi di bawah), tidak di-crop, 512×512 (sisi kosong transparan). WhatsApp membatasi stiker ±1 MB, jadi makin pendek makin tajam.</span></li>
-      <li><i class="ph ph-video"></i><span>Saat dikirim, <b>video aslinya</b> (MP4) ikut dikirim utuh setelah stiker, kualitas penuh tanpa kompres ulang.</span></li>
+      <li><i class="ph ph-film-strip"></i><span>Gambar video dipakai <b>utuh</b>: tidak dipotong, tidak di-crop, resolusi penuh 512×512 (sisi kosong jadi transparan).</span></li>
       <li><i class="ph ph-speaker-high"></i><span>Suara video <b>menempel di stiker</b>. Penerima mengetuk ikon speaker untuk memutar.</span></li>
     </ul>
     <form class="stk-atur" id="stkAtur">
       <label class="field"><span>Durasi suara stiker</span>
         <span class="stk-atur-baris"><input type="number" name="suaraDetik" min="1" max="60" step="0.1" required value="${ST.suaraDetik ?? ''}" placeholder="9,9" aria-describedby="stkKetSuara"> detik</span></label>
       <small class="muted" id="stkKetSuara">Suara diambil dari awal video sepanjang ini. Batasnya ditentukan WhatsApp: kalau penerima melihat "Tidak bisa memutar suara stiker", turunkan (mis. 4,9). Pakai angka sedikit di bawah batas (9,9 bukan 10) karena format suara menambah beberapa milidetik.</small>
-      <label class="field"><span>Durasi animasi stiker</span>
-        <select name="animasi" aria-describedby="stkKetAnimasi">${[[0, 'Ikut durasi suara (disarankan)'], [3, '3 detik (paling tajam)'], [5, '5 detik'], [7, '7 detik'], [10, '10 detik'], [-1, 'Video utuh (paling burik kalau panjang)']].map(([v, l]) => `<option value="${v}" ${Number(ST.animasi) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <small class="muted" id="stkKetAnimasi">Jatah 1 MB dibagi ke seluruh durasi animasi: 5 detik jauh lebih tajam daripada 15 detik. Video lengkapnya tetap dikirim sebagai video asli.</small>
       <div class="grid2">
         <label class="field"><span>Frame rate (gerakan)</span>
           <select name="fps" aria-describedby="stkKetGambar">${[[15, '15 fps (ringan)'], [24, '24 fps (halus)'], [30, '30 fps (sangat halus)'], [60, '60 fps (paling halus)']].map(([v, l]) => `<option value="${v}" ${Number(ST.fps) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -47,9 +43,8 @@ function viewStiker() {
   const hasil = h ? `<div class="card"><div class="card-head"><h2><i class="ph ph-sticker"></i>Hasil stiker</h2><span class="tag">${h.kb} KB</span></div>
       <div class="stk-pratinjau"><img src="${stDataUrl(h.webp, 'image/webp')}" alt="Pratinjau stiker" width="256" height="256"></div>
       <dl class="detail-list stk-meta">
-        <div><dt>Jenis</dt><dd>${h.animasi ? `Stiker bergerak · ${h.animasiTerpotong ? `${stDetik(h.detikAnimasi)} detik pertama dari ${h.detikVideo} detik` : `${h.detikVideo} detik`}` : 'Stiker gambar'}</dd></div>
-        ${h.animasi ? `<div><dt>Video asli</dt><dd>${h.videoAsli ? 'Ikut dikirim utuh setelah stiker' : 'Tidak ikut dikirim (hanya file MP4)'}</dd></div>` : ''}
-        <div><dt>Suara</dt><dd>${h.ogg ? `${h.detikSuara} detik, menempel di stiker${h.suaraTerpotong ? ` (awal video)` : ''}` : 'Tidak ada suara'}</dd></div>
+        <div><dt>Jenis</dt><dd>${h.animasi ? `Stiker bergerak · ${h.detikVideo} detik` : 'Stiker gambar'}</dd></div>
+        <div><dt>Suara</dt><dd>${h.ogg ? `${h.detikSuara} detik, menempel di stiker${h.suaraTerpotong ? ` (${stDetik(ST.suaraDetik ?? h.detikSuara)} detik pertama dari video)` : ''}` : 'Tidak ada suara'}</dd></div>
       </dl>
       ${h.ogg ? `<audio controls preload="none" src="${stDataUrl(h.ogg, 'audio/ogg')}" class="stk-audio"></audio>` : ''}
       <div class="stk-aksi">
@@ -65,7 +60,7 @@ function viewStiker() {
   $('#stkAtur').onsubmit = async (e) => {
     e.preventDefault();
     try {
-      Object.assign(ST, await api('/api/stiker/pengaturan', { method: 'PUT', body: { suaraDetik: Number(e.target.suaraDetik.value), maksMB: Number(e.target.maksMB.value), fps: Number(e.target.fps.value), sisi: Number(e.target.sisi.value), animasi: Number(e.target.animasi.value) } }));
+      Object.assign(ST, await api('/api/stiker/pengaturan', { method: 'PUT', body: { suaraDetik: Number(e.target.suaraDetik.value), maksMB: Number(e.target.maksMB.value), fps: Number(e.target.fps.value), sisi: Number(e.target.sisi.value) } }));
       toast(`Disimpan: ${ST.fps} fps, ${ST.sisi}px, suara ${stDetik(ST.suaraDetik)} detik, ukuran ${ST.maksMB ? `maks. ${ST.maksMB < 1 ? `${ST.maksMB * 1000} KB` : `${ST.maksMB} MB`}` : 'tanpa batas'}.`);
     }
     catch (err) { toast(err.message, 'error'); }
