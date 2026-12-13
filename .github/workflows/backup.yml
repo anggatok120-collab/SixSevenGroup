@@ -1,0 +1,79 @@
+name: Backup VPS (terenkripsi)
+
+# Mengambil semua yang tidak ada di GitHub dari VPS, lalu menyimpannya sebagai artifact TERENKRIPSI:
+#   - bot: data/ (database, disalin aman lewat SQLite backup), auth/ (sesi WhatsApp), .env
+#   - porto-next: /var/www/porto-next tanpa node_modules/.next/.git (termasuk .env.local)
+#   - konfigurasi nginx (/etc/nginx)
+# Repo ini publik dan artifact bisa diunduh akun GitHub mana pun, jadi file SELALU dienkripsi
+# dengan secret BACKUP_PASSWORD. Tanpa password itu isinya tidak bisa dibuka. Tidak ada isi file yang ditulis ke log.
+#
+# Membuka di komputer sendiri (Linux/macOS/WSL), setelah mengunduh & meng-unzip artifact:
+#   openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in backup-vps.tar.gz.enc | tar xz
+on:
+  workflow_dispatch: {}
+  schedule:
+    - cron: '17 19 * * *' # tiap hari ±02.17 WIB, selama VPS masih hidup
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      HOST: ${{ secrets.VPS_HOST }}
+      PORT: ${{ secrets.VPS_PORT || '22' }}
+      USER: ${{ secrets.VPS_USER || 'root' }}
+      APP_DIR: ${{ secrets.VPS_APP_DIR || '/root/wa-pengingat-kuliah' }}
+      SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+      SSHPASS: ${{ secrets.VPS_PASSWORD }}
+      BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+    steps:
+      - name: Cek secret
+        run: |
+          if [ -z "$BACKUP_PASSWORD" ]; then echo "::error::Isi secret BACKUP_PASSWORD dulu (Settings > Secrets and variables > Actions). Simpan password itu baik-baik: tanpa itu backup tidak bisa dibuka."; exit 1; fi
+          if [ -z "$HOST" ]; then echo "::error::Secret VPS_HOST belum diisi"; exit 1; fi
+      - name: Siapkan SSH
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          ssh-keyscan -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          if [ -n "$SSH_KEY" ]; then
+            printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+            echo "SSH=ssh -p $PORT -i $HOME/.ssh/deploy_key -o BatchMode=yes" >> "$GITHUB_ENV"
+          else
+            sudo apt-get install -y sshpass >/dev/null
+            echo "SSH=sshpass -e ssh -p $PORT -o PubkeyAuthentication=no" >> "$GITHUB_ENV"
+          fi
+      - name: Ambil & enkripsi backup
+        run: |
+          set -o pipefail
+          # Di VPS: salin database dengan aman (bot tetap jalan), lalu kirim tar lewat stdout. Tidak ada yang diubah di VPS selain folder sementara.
+          $SSH "$USER@$HOST" "APP_DIR='$APP_DIR' bash -s" <<'REMOTE' | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_PASSWORD -out backup-vps.tar.gz.enc
+          set -euo pipefail
+          T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+          mkdir -p "$T/bot"
+          if [ -d "$APP_DIR/data" ]; then
+            cp -a "$APP_DIR/data" "$T/bot/data"
+            # Salinan database yang konsisten walau bot sedang menulis (WAL).
+            for db in "$APP_DIR"/data/*.db; do
+              [ -f "$db" ] || continue
+              (cd "$APP_DIR" && node -e "require('better-sqlite3')(process.argv[1],{readonly:true}).backup(process.argv[2]).then(()=>process.exit(0),(e)=>{console.error(e.message);process.exit(1)})" "$db" "$T/bot/data/$(basename "$db")") >&2
+              rm -f "$T/bot/data/$(basename "$db")-wal" "$T/bot/data/$(basename "$db")-shm"
+            done
+          fi
+          [ -d "$APP_DIR/auth" ] && cp -a "$APP_DIR/auth" "$T/bot/auth"
+          [ -f "$APP_DIR/.env" ] && cp -a "$APP_DIR/.env" "$T/bot/.env"
+          if [ -d /var/www/porto-next ]; then
+            mkdir -p "$T/porto-next"
+            tar -C /var/www/porto-next --exclude=./node_modules --exclude=./.next --exclude=./.git -cf - . | tar -C "$T/porto-next" -xf -
+          fi
+          [ -d /etc/nginx ] && cp -a /etc/nginx "$T/nginx"
+          command -v pm2 >/dev/null && pm2 ls --no-color > "$T/pm2-daftar.txt" 2>/dev/null || true
+          echo "isi backup (ukuran saja):" >&2; du -sh "$T"/* >&2
+          tar -C "$T" -czf - .
+          REMOTE
+          ls -l backup-vps.tar.gz.enc
+          test "$(stat -c %s backup-vps.tar.gz.enc)" -gt 1000
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backup-vps-${{ github.run_number }}
+          path: backup-vps.tar.gz.enc
+          retention-days: 90
+          compression-level: 0
