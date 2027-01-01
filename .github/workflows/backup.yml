@@ -71,7 +71,7 @@ jobs:
           REMOTE
           ls -l backup-vps.tar.gz.enc
           test "$(stat -c %s backup-vps.tar.gz.enc)" -gt 1000
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: backup-vps-${{ github.run_number }}
           path: backup-vps.tar.gz.enc
